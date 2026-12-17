@@ -2766,8 +2766,21 @@ input {
 /* Compact Horizontal Landscape Phones (e.g. 844x390 rotated sideways!) */
 @media (max-height: 540px) {
   :root {
-    --card-w: 64px;
-    --card-h: 96px;
+    --card-w: 56px;
+    --card-h: 84px;
+  }
+
+  .center-pit {
+    margin-top: 24px;
+  }
+
+  .discard-halo {
+    top: -7px;
+    left: -7px;
+    width: calc(var(--card-w) + 14px);
+    height: calc(var(--card-h) + 14px);
+    border-radius: 15px;
+    border-width: 2.5px;
   }
 
   .game-hud {
@@ -3084,8 +3097,8 @@ body.mobile-auto-landscape .app-stage {
 }
 
 body.mobile-auto-landscape {
-  --card-w: 62px;
-  --card-h: 93px;
+  --card-w: 56px;
+  --card-h: 84px;
 }
 
 body.mobile-auto-landscape .screen-home {
@@ -3178,47 +3191,73 @@ body.mobile-auto-landscape .hud-btn-label {
 }
 
 body.mobile-auto-landscape .table-felt-stadium {
-  inset: 6px 2.5%;
-  border-width: 4px;
+  inset: 4px 2%;
+  border-width: 3px;
+}
+
+body.mobile-auto-landscape .center-pit {
+  margin-top: 26px;
 }
 
 body.mobile-auto-landscape .direction-ring {
-  width: min(44%, 360px);
-  height: min(56%, 144px);
+  width: min(40%, 310px);
+  height: min(56%, 118px);
+}
+
+body.mobile-auto-landscape .discard-halo {
+  top: -7px;
+  left: -7px;
+  width: calc(var(--card-w) + 14px);
+  height: calc(var(--card-h) + 14px);
+  border-radius: 15px;
+  border-width: 2.5px;
+}
+
+body.mobile-auto-landscape .pile-slot {
+  gap: 5px;
+}
+
+body.mobile-auto-landscape .pile-caption {
+  font-size: 0.68rem;
+  padding: 2px 8px;
 }
 
 body.mobile-auto-landscape .center-direction-chip {
-  width: 32px;
-  height: 32px;
-  font-size: 1.05rem;
-  margin-bottom: 16px;
+  width: 28px;
+  height: 28px;
+  font-size: 0.95rem;
+  margin-bottom: 14px;
 }
 
 body.mobile-auto-landscape .uno-num {
-  font-size: 1.95rem;
+  font-size: 1.75rem;
+}
+
+body.mobile-auto-landscape .uno-corner {
+  font-size: 0.68rem;
 }
 
 body.mobile-auto-landscape .uno-back-wordmark {
-  font-size: 1.12rem;
+  font-size: 1rem;
 }
 
 body.mobile-auto-landscape .player-dock-horizontal {
-  grid-template-columns: minmax(148px, 188px) 1fr auto;
+  grid-template-columns: minmax(144px, 182px) 1fr auto;
   grid-template-rows: 1fr;
   gap: 8px;
-  padding: 4px 10px 6px;
+  padding: 3px 10px 6px;
 }
 
 body.mobile-auto-landscape .dock-left-wing {
   grid-column: auto;
   flex-direction: column;
   align-items: stretch;
-  gap: 4px;
+  gap: 3px;
 }
 
 body.mobile-auto-landscape .my-seat-pill {
   display: flex;
-  padding: 4px 8px;
+  padding: 3px 7px;
 }
 
 body.mobile-auto-landscape .reaction-bar {
@@ -3226,39 +3265,55 @@ body.mobile-auto-landscape .reaction-bar {
 }
 
 body.mobile-auto-landscape .hand-stage {
-  min-height: 104px;
+  min-height: 96px;
 }
 
 body.mobile-auto-landscape .my-hand {
-  min-height: 108px;
-  padding: 16px 10px 4px;
+  min-height: 98px;
+  padding: 12px 10px 6px;
 }
 
 body.mobile-auto-landscape .btn-uno-shout {
-  width: 66px;
-  height: 66px;
-  font-size: 0.96rem;
+  width: 62px;
+  height: 62px;
+  font-size: 0.92rem;
 }
 
 body.mobile-auto-landscape .dock-right-wing {
-  min-width: 74px;
+  min-width: 70px;
 }
 
 body.mobile-auto-landscape .opponent-seat {
-  min-width: 100px;
-  max-width: 138px;
-  padding: 4px 8px;
-  gap: 6px;
+  min-width: 96px;
+  max-width: 132px;
+  padding: 3px 7px;
+  gap: 5px;
+  border-radius: 11px;
 }
 
 body.mobile-auto-landscape .opp-avatar-wrap {
-  width: 26px;
-  height: 26px;
-  font-size: 0.95rem;
+  width: 24px;
+  height: 24px;
+  font-size: 0.88rem;
+  border-radius: 7px;
+}
+
+body.mobile-auto-landscape .opp-name {
+  font-size: 0.74rem;
+}
+
+body.mobile-auto-landscape .opp-meta-row {
+  margin-top: 1px;
 }
 
 body.mobile-auto-landscape .opp-card-fan {
   display: inline-flex;
+  height: 15px;
+}
+
+body.mobile-auto-landscape .opp-mini-back {
+  width: 10px;
+  height: 15px;
 }
 
 body.mobile-auto-landscape .victory-modal {
