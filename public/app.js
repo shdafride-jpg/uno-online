@@ -634,7 +634,7 @@ function updateVoiceUI(status) {
     hudPttBtn.classList.toggle('ptt-on', pttMode);
   }
   if (hudDeafenBtn) {
-    hudDeafenBtn.classList.toggle('hidden', !joined);
+    hudDeafenBtn.classList.remove('hidden');
     hudDeafenBtn.textContent = deafened ? '🔕' : '🎧';
     hudDeafenBtn.classList.toggle('is-muted', deafened);
   }
@@ -711,11 +711,16 @@ function handleServerMessage(msg) {
     case 'voice_signal':
       voice.handleSignal(msg.fromId, msg.signal);
       break;
+
+    case 'voice_audio':
+      voice.handleVoiceAudio(msg.fromId, msg.data, msg.sr);
+      break;
   }
 }
 
 function resetToHome() {
   voice.leave(true);
+  voice.clearRemoteSpeakers();
   celebration.stop();
   clearFxLayer();
   appState.roomCode = null;

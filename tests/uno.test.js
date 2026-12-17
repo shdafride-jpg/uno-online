@@ -394,6 +394,16 @@ test('live server supports 8 unique device IDs, live name editing, gameplay, and
     assert.equal(relayedOffer.fromId, f2OldId);
     assert.equal(relayedOffer.signal.type, 'offer');
 
+    // Relay firewall-proof WSS voice audio frame from Mobile -> PC (even to non-mic listeners!)
+    f2Reconnected.sendJson({
+      type: 'voice_audio',
+      data: Buffer.alloc(64, 0x7f).toString('base64'),
+      sr: 16000,
+    });
+    const relayedAudio = await hostWs.waitFor((m) => m.type === 'voice_audio' && m.fromId === f2OldId);
+    assert.equal(relayedAudio.sr, 16000);
+    assert.ok(relayedAudio.data.length > 0);
+
     // Mute sync & leave voice
     f2Reconnected.sendJson({ type: 'voice_mute', muted: true });
     const muteMsg = await hostWs.waitFor((m) => m.type === 'voice_peer_muted' && m.playerId === f2OldId);
