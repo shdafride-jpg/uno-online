@@ -105,6 +105,50 @@ const fxLayer = $('fx-layer');
 const toastContainer = $('toast-container');
 
 // =========================================================================
+// MOBILE DEFAULT HORIZONTAL AUTO-LANDSCAPE ENGINE
+// =========================================================================
+function isAutoLandscapeActive() {
+  return document.body.classList.contains('mobile-auto-landscape');
+}
+
+function getStageSize() {
+  const stage = $('app-stage');
+  return {
+    w: stage ? stage.clientWidth || window.innerWidth : window.innerWidth,
+    h: stage ? stage.clientHeight || window.innerHeight : window.innerHeight,
+  };
+}
+
+function viewportToStage(clientX, clientY) {
+  if (!isAutoLandscapeActive()) {
+    return { x: clientX, y: clientY };
+  }
+  // Exact inverse of #app-stage { left: 100vw; top: 0; transform-origin: top left; transform: rotate(90deg); }
+  return {
+    x: clientY,
+    y: window.innerWidth - clientX,
+  };
+}
+
+function syncMobileLandscapeMode(force = false) {
+  const activeTag = document.activeElement?.tagName;
+  if (!force && (activeTag === 'INPUT' || activeTag === 'TEXTAREA')) {
+    // Prevent mobile on-screen keyboard resize from flipping horizontal mode while typing
+    return;
+  }
+  const isTouchDevice =
+    window.matchMedia('(pointer: coarse)').matches ||
+    ('ontouchstart' in window && navigator.maxTouchPoints > 0);
+  const isPortrait = window.innerHeight > window.innerWidth;
+  const isMobileOrTablet = Math.min(window.innerWidth, window.innerHeight) <= 900;
+  const shouldAutoLandscape = isTouchDevice && isPortrait && isMobileOrTablet;
+  document.body.classList.toggle('mobile-auto-landscape', shouldAutoLandscape);
+  if (typeof celebration !== 'undefined') {
+    celebration.resize();
+  }
+}
+
+// =========================================================================
 // CONFETTI & FIREWORKS ENGINE (FULL VICTORY CELEBRATION)
 // =========================================================================
 class CelebrationCanvas {
@@ -120,8 +164,9 @@ class CelebrationCanvas {
   }
 
   resize() {
-    this.canvas.width = window.innerWidth;
-    this.canvas.height = window.innerHeight;
+    const { w, h } = getStageSize();
+    this.canvas.width = w;
+    this.canvas.height = h;
   }
 
   stop() {
@@ -336,9 +381,27 @@ async function copyInviteLink(roomCode) {
 }
 
 function updateSoundIcons() {
-  const icon = soundFX.muted ? '🔇' : '🔊';
-  $('btn-lobby-sound').textContent = icon;
-  $('btn-hud-sound').textContent = icon;
+  const muted = soundFX.muted;
+
+  const homeBtn = $('btn-home-sfx');
+  if (homeBtn) {
+    homeBtn.textContent = muted ? '🔇 SFX: OFF' : '🔊 SFX: ON';
+    homeBtn.classList.toggle('is-muted', muted);
+  }
+
+  const lobbyBtn = $('btn-lobby-sound');
+  if (lobbyBtn) {
+    lobbyBtn.textContent = muted ? '🔇 SFX: OFF' : '🔊 SFX: ON';
+    lobbyBtn.classList.toggle('is-muted', muted);
+  }
+
+  const hudBtn = $('btn-hud-sound');
+  if (hudBtn) {
+    hudBtn.innerHTML = muted
+      ? '🔇 <span class="hud-btn-label" id="hud-sfx-label">SFX Off</span>'
+      : '🔊 <span class="hud-btn-label" id="hud-sfx-label">SFX</span>';
+    hudBtn.classList.toggle('is-muted', muted);
+  }
 }
 
 // =========================================================================
@@ -1200,20 +1263,23 @@ function clearFxLayer() {
 }
 
 function getElementCenter(el) {
-  if (!el) return { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+  const { w, h } = getStageSize();
+  if (!el) return { x: w / 2, y: h / 2 };
   const r = el.getBoundingClientRect();
-  return { x: r.left + r.width / 2, y: r.top + r.height / 2, rect: r };
+  const pt = viewportToStage(r.left + r.width / 2, r.top + r.height / 2);
+  return { x: pt.x, y: pt.y, rect: r };
 }
 
 function getSeatCenter(playerId) {
+  const { w, h } = getStageSize();
   if (playerId === appState.playerId) {
     const hand = $('my-hand');
     const r = hand.getBoundingClientRect();
-    return { x: r.left + r.width / 2, y: r.top + r.height * 0.45 };
+    return viewportToStage(r.left + r.width / 2, r.top + r.height * 0.45);
   }
   const opp = document.querySelector(`.opponent-seat[data-player-id="${CSS.escape(playerId)}"]`);
   if (opp) return getElementCenter(opp);
-  return { x: window.innerWidth / 2, y: 120 };
+  return { x: w / 2, y: Math.min(110, h * 0.2) };
 }
 
 function spawnBanner(text, variant = '', duration = 1350) {
@@ -1459,7 +1525,8 @@ function runFullShuffleAndDealChoreography(state) {
         }
         c.style.transform = `translate3d(0px, ${-idx * 0.5}px, 0px) rotate(0deg) scale(1.03)`;
       });
-      spawnShockwave(window.innerWidth / 2, window.innerHeight / 2, '#ffd426', 135);
+      const { w: sw, h: sh } = getStageSize();
+      spawnShockwave(sw / 2, sh / 2, '#ffd426', 135);
     }, 185);
   }, 1450);
 
@@ -1579,10 +1646,10 @@ function triggerActionAnimations(action, prevState, nextState) {
   const drawCenter = getElementCenter($('draw-pile-btn'));
   const actorCenter =
     action.actorId === appState.playerId && appState.lastClickedCardRect
-      ? {
-          x: appState.lastClickedCardRect.left + appState.lastClickedCardRect.width / 2,
-          y: appState.lastClickedCardRect.top + appState.lastClickedCardRect.height / 2,
-        }
+      ? viewportToStage(
+          appState.lastClickedCardRect.left + appState.lastClickedCardRect.width / 2,
+          appState.lastClickedCardRect.top + appState.lastClickedCardRect.height / 2
+        )
       : getSeatCenter(action.actorId);
 
   if (action.actorId === appState.playerId) {
@@ -1917,7 +1984,7 @@ function showPlayerReaction(playerId, emoji) {
       anchor.appendChild(bubble);
     } else {
       const pos = getSeatCenter(playerId);
-      bubble.style.position = 'fixed';
+      bubble.style.position = 'absolute';
       bubble.style.left = `${pos.x}px`;
       bubble.style.top = `${pos.y - 40}px`;
       fxLayer.appendChild(bubble);
@@ -2160,12 +2227,18 @@ function initEventListeners() {
     if (e.key === 'Enter') saveProfileChanges();
   });
 
-  // Sound toggles
+  // Sound Effects (SFX) On/Off toggles across Home, Lobby & Game HUD
   const toggleSound = () => {
     const muted = soundFX.toggleMute();
     updateSoundIcons();
-    if (!muted) soundFX.playClick();
+    if (muted) {
+      showToast('🔇 Sound effects turned OFF', 'info', 1800);
+    } else {
+      soundFX.playClick();
+      showToast('🔊 Light sound effects ON', 'success', 1800);
+    }
   };
+  $('btn-home-sfx')?.addEventListener('click', toggleSound);
   $('btn-lobby-sound').addEventListener('click', toggleSound);
   $('btn-hud-sound').addEventListener('click', toggleSound);
   updateSoundIcons();
@@ -2207,23 +2280,22 @@ function initEventListeners() {
         await document.documentElement.requestFullscreen();
       } else if (document.fullscreenElement && document.exitFullscreen) {
         await document.exitFullscreen();
+        syncMobileLandscapeMode();
         return;
       }
       if (screen.orientation && screen.orientation.lock) {
         await screen.orientation.lock('landscape').catch(() => {});
       }
+      syncMobileLandscapeMode();
     } catch {
-      showToast('Rotate your device horizontally for full widescreen view!', 'info', 2500);
+      showToast('Game is already running in horizontal mode!', 'info', 2200);
     }
   }
   $('btn-hud-fullscreen')?.addEventListener('click', enterHorizontalFullscreen);
-  $('btn-go-landscape')?.addEventListener('click', async () => {
-    await enterHorizontalFullscreen();
-    $('rotate-hint-bar')?.classList.add('dismissed');
-  });
-  $('btn-dismiss-rotate')?.addEventListener('click', () => {
-    $('rotate-hint-bar')?.classList.add('dismissed');
-  });
+
+  syncMobileLandscapeMode(true);
+  window.addEventListener('resize', () => syncMobileLandscapeMode(false));
+  window.addEventListener('orientationchange', () => setTimeout(() => syncMobileLandscapeMode(true), 120));
 
   // PC Spacebar Push-To-Talk (ignored while typing in an input)
   window.addEventListener('keydown', (e) => {

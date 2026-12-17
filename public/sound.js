@@ -1,11 +1,13 @@
-// Synthesized Web Audio API tabletop & arcade UNO sound effects (zero external assets)
+// Light, soft, warm tabletop UNO sound effects (Web Audio API)
+// Zero harsh square/sawtooth waves — gentle felt-paper brushes & warm sine chimes.
 
 class SoundFX {
   constructor() {
     this.ctx = null;
+    this.masterGain = null;
     this.muted = false;
     try {
-      this.muted = localStorage.getItem('uno_muted') === '1';
+      this.muted = localStorage.getItem('uno_sfx_muted') === '1';
     } catch {}
   }
 
@@ -15,6 +17,17 @@ class SoundFX {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return null;
       this.ctx = new AudioCtx();
+      // Gentle master volume + soft high-cut filter so mobile speakers stay silky smooth
+      const lowpass = this.ctx.createBiquadFilter();
+      lowpass.type = 'lowpass';
+      lowpass.frequency.value = 3400;
+      lowpass.Q.value = 0.5;
+
+      this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.value = 0.42;
+
+      this.masterGain.connect(lowpass);
+      lowpass.connect(this.ctx.destination);
     }
     if (this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
@@ -25,7 +38,7 @@ class SoundFX {
   setMuted(muted) {
     this.muted = Boolean(muted);
     try {
-      localStorage.setItem('uno_muted', this.muted ? '1' : '0');
+      localStorage.setItem('uno_sfx_muted', this.muted ? '1' : '0');
     } catch {}
   }
 
@@ -34,174 +47,181 @@ class SoundFX {
     return this.muted;
   }
 
-  // Helper: short filtered noise burst for tactile paper/card snaps
-  playCardNoise(duration = 0.045, filterFreq = 1800, gainPeak = 0.16, delay = 0) {
+  // Feather-light warm felt/cardstock brush (no harsh white-noise hiss)
+  playSoftBrush(duration = 0.032, centerFreq = 1100, peak = 0.055, delay = 0) {
     const ctx = this.ensureContext();
-    if (!ctx) return;
+    if (!ctx || !this.masterGain) return;
     const t = ctx.currentTime + delay;
-    const bufferSize = Math.max(1, Math.floor(ctx.sampleRate * duration));
-    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const size = Math.max(1, Math.floor(ctx.sampleRate * duration));
+    const buffer = ctx.createBuffer(1, size, ctx.sampleRate);
     const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      const env = Math.pow(1 - i / bufferSize, 1.8);
+
+    // Smooth bell-shaped envelope (soft attack + soft decay)
+    for (let i = 0; i < size; i++) {
+      const phase = i / size;
+      const env = Math.sin(phase * Math.PI) * Math.pow(1 - phase, 1.4);
       data[i] = (Math.random() * 2 - 1) * env;
     }
+
     const src = ctx.createBufferSource();
     src.buffer = buffer;
 
     const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(filterFreq, t);
-    filter.Q.setValueAtTime(1.1, t);
+    filter.frequency.setValueAtTime(centerFreq, t);
+    filter.Q.setValueAtTime(1.6, t);
 
     const gain = ctx.createGain();
-    gain.gain.setValueAtTime(gainPeak, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+    gain.gain.setValueAtTime(peak, t);
+    gain.gain.exponentialRampToValueAtTime(0.0005, t + duration);
 
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.masterGain);
     src.start(t);
   }
 
-  playTone(freqStart, freqEnd, duration, type = 'triangle', gainPeak = 0.14, delay = 0) {
+  // Warm pure sine / soft kalimba chime
+  playSoftNote(freqStart, freqEnd, duration, peak = 0.07, delay = 0, wave = 'sine') {
     const ctx = this.ensureContext();
-    if (!ctx) return;
+    if (!ctx || !this.masterGain) return;
     const t = ctx.currentTime + delay;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = type;
+
+    osc.type = wave;
     osc.frequency.setValueAtTime(freqStart, t);
     if (freqEnd !== freqStart) {
-      osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), t + duration);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), t + duration);
     }
+
+    const attack = Math.min(0.018, duration * 0.25);
     gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.linearRampToValueAtTime(gainPeak, t + Math.min(0.015, duration * 0.2));
+    gain.gain.linearRampToValueAtTime(peak, t + attack);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
 
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.masterGain);
     osc.start(t);
     osc.stop(t + duration + 0.02);
   }
 
-  // Authentic 4-phase physical casino riffle + waterfall bridge + overhand cut soundscape
+  // Gentle, realistic soft cardstock riffle + bridge + felt tap
   playShuffleRiffle() {
     if (this.muted) return;
-    // Phase 1: Deck drop & split slide onto felt (0ms - 320ms)
-    this.playTone(135, 70, 0.08, 'sine', 0.16, 0.02);
-    this.playCardNoise(0.07, 980, 0.14, 0.02);
-    this.playCardNoise(0.08, 1300, 0.11, 0.2);
+    // Soft split slide
+    this.playSoftBrush(0.055, 820, 0.05, 0.04);
+    this.playSoftNote(130, 88, 0.06, 0.045, 0.04);
 
-    // Phase 2: Realistic slightly organic thumb-riffle interleaving (420ms - 980ms)
+    // Delicate organic riffle flutter (quiet & silky)
     let cursor = 0.42;
-    for (let i = 0; i < 20; i++) {
-      const jitter = (i % 3 === 0 ? 0.018 : 0.027) + (Math.sin(i * 1.9) * 0.005);
-      this.playCardNoise(0.026, 1350 + i * 72, 0.12 + (i % 2) * 0.025, cursor);
-      cursor += Math.max(0.016, jitter);
-    }
-
-    // Phase 3: Crisp Casino Waterfall Bridge cascade (1020ms - 1340ms)
     for (let i = 0; i < 16; i++) {
-      this.playCardNoise(0.022, 2300 - i * 48, 0.135, 1.02 + i * 0.019);
+      const step = 0.028 + (i % 3 === 0 ? 0.008 : 0);
+      this.playSoftBrush(0.024, 980 + i * 38, 0.042, cursor);
+      cursor += step;
     }
-    this.playTone(210, 92, 0.09, 'triangle', 0.12, 1.32);
 
-    // Phase 4: Overhand Cut slap + table square-up thud (1450ms - 1680ms)
-    this.playCardNoise(0.06, 1250, 0.17, 1.46);
-    this.playTone(165, 72, 0.1, 'sine', 0.2, 1.64);
-    this.playCardNoise(0.055, 1050, 0.21, 1.64);
+    // Soft waterfall bridge cascade
+    for (let i = 0; i < 11; i++) {
+      this.playSoftBrush(0.02, 1420 - i * 36, 0.038, 1.04 + i * 0.025);
+    }
+
+    // Gentle felt cut & settle tap
+    this.playSoftBrush(0.045, 900, 0.055, 1.48);
+    this.playSoftNote(145, 92, 0.07, 0.06, 1.64);
   }
 
   playDealTick(index = 0) {
-    this.playCardNoise(0.035, 1900 + (index % 7) * 140, 0.11, 0);
-    this.playTone(420 + (index % 5) * 35, 580 + (index % 5) * 35, 0.045, 'sine', 0.04, 0);
+    const pentatonic = [523.25, 587.33, 659.25, 783.99, 880];
+    const f = pentatonic[index % pentatonic.length];
+    this.playSoftBrush(0.025, 1200 + (index % 5) * 80, 0.038, 0);
+    this.playSoftNote(f, f * 1.01, 0.055, 0.022, 0);
   }
 
   playCardFlip() {
-    this.playCardNoise(0.05, 2400, 0.18, 0);
-    this.playTone(340, 620, 0.09, 'triangle', 0.1, 0.01);
+    this.playSoftBrush(0.042, 1350, 0.06, 0);
+    this.playSoftNote(392, 523.25, 0.09, 0.045, 0.01);
   }
 
   playCardPlace() {
-    this.playCardNoise(0.055, 1500, 0.22, 0);
-    this.playTone(190, 95, 0.085, 'sine', 0.16, 0);
+    this.playSoftBrush(0.038, 950, 0.065, 0);
+    this.playSoftNote(185, 110, 0.075, 0.06, 0);
   }
 
   playDraw() {
-    this.playCardNoise(0.045, 2200, 0.14, 0);
-    this.playTone(280, 390, 0.07, 'sine', 0.07, 0);
+    this.playSoftBrush(0.036, 1300, 0.048, 0);
+    this.playSoftNote(330, 392, 0.065, 0.03, 0);
   }
 
   playSkip() {
-    this.playTone(540, 260, 0.14, 'sawtooth', 0.12, 0);
-    this.playTone(360, 180, 0.18, 'square', 0.09, 0.1);
+    // Soft muted wooden-marimba descending double tap
+    this.playSoftNote(523.25, 493.88, 0.09, 0.065, 0);
+    this.playSoftNote(392, 349.23, 0.13, 0.06, 0.085);
   }
 
   playReverse() {
-    this.playTone(280, 680, 0.14, 'triangle', 0.14, 0);
-    this.playTone(680, 320, 0.16, 'triangle', 0.13, 0.12);
+    // Airy silky swirl chime
+    this.playSoftNote(392, 587.33, 0.13, 0.055, 0);
+    this.playSoftNote(587.33, 440, 0.14, 0.05, 0.1);
   }
 
   playDrawPenalty(amount = 2) {
     const heavy = amount >= 4;
-    this.playTone(heavy ? 140 : 190, 58, heavy ? 0.28 : 0.19, 'sawtooth', heavy ? 0.2 : 0.15, 0);
-    this.playTone(heavy ? 480 : 400, heavy ? 760 : 580, 0.18, 'square', 0.1, 0.06);
+    this.playSoftNote(heavy ? 180 : 220, heavy ? 115 : 145, 0.16, 0.075, 0);
+    this.playSoftNote(heavy ? 523.25 : 440, heavy ? 659.25 : 523.25, 0.14, 0.055, 0.06);
     if (heavy) {
-      this.playTone(620, 920, 0.22, 'triangle', 0.12, 0.14);
+      this.playSoftNote(783.99, 880, 0.16, 0.05, 0.13);
     }
   }
 
   playWildSurge() {
-    const notes = [392, 493.88, 587.33, 783.99];
+    const notes = [523.25, 659.25, 783.99, 987.77];
     notes.forEach((n, idx) => {
-      this.playTone(n, n * 1.02, 0.2, 'triangle', 0.11, idx * 0.055);
+      this.playSoftNote(n, n, 0.19, 0.048, idx * 0.055);
     });
   }
 
   playSwap() {
-    this.playTone(320, 820, 0.18, 'sine', 0.13, 0);
-    this.playTone(820, 360, 0.2, 'sine', 0.12, 0.14);
+    this.playSoftNote(440, 659.25, 0.14, 0.05, 0);
+    this.playSoftNote(659.25, 493.88, 0.14, 0.048, 0.1);
   }
 
   playUnoShout() {
     const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((n, idx) => {
-      this.playTone(n, n, 0.22, 'triangle', 0.16, idx * 0.065);
+      this.playSoftNote(n, n, 0.22, 0.068, idx * 0.06);
     });
   }
 
   playCaught() {
-    this.playTone(220, 150, 0.16, 'sawtooth', 0.16, 0);
-    this.playTone(170, 110, 0.25, 'sawtooth', 0.16, 0.16);
+    this.playSoftNote(392, 329.63, 0.13, 0.068, 0);
+    this.playSoftNote(311.13, 246.94, 0.2, 0.068, 0.12);
   }
 
   playTurnPing() {
-    this.playTone(660, 880, 0.14, 'sine', 0.08, 0);
+    // Feather-light gentle chime when your turn begins
+    this.playSoftNote(659.25, 783.99, 0.12, 0.038, 0);
   }
 
   playClick() {
-    this.playTone(520, 640, 0.04, 'sine', 0.06, 0);
+    this.playSoftNote(587.33, 659.25, 0.04, 0.03, 0);
   }
 
   playVictoryFanfare() {
-    // Joyful triumphant arcade fanfare + celebratory sparkle
+    // Soft, joyful harp/kalimba major-9 celebration (pleasant & non-noisy)
     const melody = [
-      { f: 523.25, d: 0.15, t: 0.0 },
-      { f: 659.25, d: 0.15, t: 0.12 },
-      { f: 783.99, d: 0.16, t: 0.24 },
-      { f: 1046.5, d: 0.35, t: 0.38 },
-      { f: 783.99, d: 0.14, t: 0.68 },
-      { f: 1046.5, d: 0.55, t: 0.82 },
+      { f: 523.25, d: 0.22, t: 0.0 },
+      { f: 659.25, d: 0.22, t: 0.1 },
+      { f: 783.99, d: 0.24, t: 0.2 },
+      { f: 987.77, d: 0.26, t: 0.3 },
+      { f: 1046.5, d: 0.45, t: 0.42 },
+      { f: 783.99, d: 0.2, t: 0.72 },
+      { f: 1046.5, d: 0.65, t: 0.86 },
     ];
     for (const note of melody) {
-      this.playTone(note.f, note.f, note.d, 'triangle', 0.16, note.t);
-      this.playTone(note.f * 0.5, note.f * 0.5, note.d, 'sine', 0.08, note.t);
+      this.playSoftNote(note.f, note.f, note.d, 0.068, note.t, 'sine');
+      this.playSoftNote(note.f * 0.5, note.f * 0.5, note.d, 0.032, note.t, 'triangle');
     }
-    // Firework pops
-    this.playCardNoise(0.11, 900, 0.18, 0.45);
-    this.playCardNoise(0.12, 1200, 0.16, 0.92);
-    this.playCardNoise(0.14, 1500, 0.15, 1.32);
   }
 }
 

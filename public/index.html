@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
+  <div id="app-stage" class="app-stage">
   <!-- Full-screen celebratory confetti & fireworks canvas -->
   <canvas id="confetti-canvas" class="confetti-canvas" aria-hidden="true"></canvas>
 
@@ -22,19 +23,15 @@
   <!-- Toast notifications -->
   <div id="toast-container" class="toast-container" role="status" aria-live="polite"></div>
 
-  <!-- Mobile Portrait Rotate Helper (shown ONLY on touch phones held vertically) -->
-  <div id="rotate-hint-bar" class="rotate-hint-bar">
-    <span>📱 Rotate phone horizontally for full tabletop view</span>
-    <button id="btn-go-landscape" class="btn btn-primary btn-xs" type="button">Go Horizontal ⛶</button>
-    <button id="btn-dismiss-rotate" class="rotate-dismiss" type="button" aria-label="Dismiss">✕</button>
-  </div>
-
   <!-- =========================================================
        SCREEN 1: HOME / INVITE-LINK JOIN SCREEN (WIDE HORIZONTAL)
        ========================================================= -->
   <main id="screen-home" class="screen screen-home active">
     <div class="home-bg-glow"></div>
     <div class="home-card home-card-horizontal glass-panel">
+      <button id="btn-home-sfx" class="btn btn-soft btn-xs home-sfx-toggle" type="button" title="Turn Game Sound Effects On or Off">
+        🔊 SFX: ON
+      </button>
       <!-- Left Column: Brand Hero + Invite / Create / Join Actions -->
       <div class="home-col-left">
         <div class="brand-hero">
@@ -142,7 +139,7 @@
           </button>
           <button id="btn-lobby-mic" class="btn btn-icon hidden" type="button" title="Mute / Unmute Mic">🎤</button>
           <button id="btn-lobby-edit-profile" class="btn btn-soft btn-sm" type="button">✏️ Change My Name</button>
-          <button id="btn-lobby-sound" class="btn btn-icon" type="button" title="Toggle Sound">🔊</button>
+          <button id="btn-lobby-sound" class="btn btn-soft btn-sm btn-sfx-toggle" type="button" title="Turn Sound Effects On or Off">🔊 SFX: ON</button>
           <button id="btn-lobby-leave" class="btn btn-danger-soft btn-sm" type="button">Leave</button>
         </div>
       </header>
@@ -269,7 +266,7 @@
           ✏️ <span class="hud-btn-label" id="hud-my-name">You</span>
         </button>
         <button id="btn-hud-fullscreen" class="hud-btn" type="button" title="Fullscreen Landscape Mode">⛶</button>
-        <button id="btn-hud-sound" class="hud-btn" type="button" title="Toggle Sound">🔊</button>
+        <button id="btn-hud-sound" class="hud-btn btn-sfx-toggle" type="button" title="Turn Sound Effects On or Off">🔊 <span class="hud-btn-label" id="hud-sfx-label">SFX</span></button>
         <button id="btn-hud-chat" class="hud-btn" type="button" title="Room Chat">
           💬 <span id="chat-unread-badge" class="unread-badge hidden">0</span>
         </button>
@@ -499,6 +496,7 @@
       <button type="submit" class="btn btn-primary btn-sm">Send</button>
     </form>
   </aside>
+  </div>
 
   <script type="module" src="/app.js"></script>
 </body>
