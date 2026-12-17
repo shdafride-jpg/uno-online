@@ -1,0 +1,738 @@
+import crypto from 'node:crypto';
+import {
+  callUno,
+  catchUno,
+  chooseBotAction,
+  chooseSwapTarget,
+  createInitialGameState,
+  drawAction,
+  passTurn,
+  playCard,
+  sanitizeSettings,
+  serializeStateForPlayer,
+  startRound,
+} from './unoEngine.js';
+
+export const MAX_PLAYERS = 8;
+const BOT_NAMES = ['Nova Bot', 'Pixel Bot', 'Blaze Bot', 'Echo Bot', 'Mochi Bot', 'Vortex Bot', 'Zest Bot'];
+const BOT_AVATARS = ['🤖', '🦊', '🐙', '🦉', '🐼', '⚡', '👾'];
+const DEFAULT_AVATARS = ['😎', '🦊', '🐼', '🔥', '👑', '🦄', '🐱', '🚀', '🌟', '🎮', '🦁', '🐸'];
+
+function generateRoomCode(existingRooms) {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  for (let attempt = 0; attempt < 100; attempt++) {
+    let code = '';
+    for (let i = 0; i < 6; i++) {
+      code += chars[crypto.randomInt(0, chars.length)];
+    }
+    if (!existingRooms.has(code)) return code;
+  }
+  return crypto.randomBytes(3).toString('hex').toUpperCase();
+}
+
+function generatePlayerId() {
+  return 'p_' + crypto.randomBytes(6).toString('hex');
+}
+
+function generatePlayerTag() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let tag = '';
+  for (let i = 0; i < 4; i++) {
+    tag += chars[crypto.randomInt(0, chars.length)];
+  }
+  return tag;
+}
+
+function sanitizeTag(raw, existingTags = new Set()) {
+  if (typeof raw === 'string') {
+    const cleaned = raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+    if (cleaned.length === 4 && !existingTags.has(cleaned)) return cleaned;
+  }
+  for (let i = 0; i < 30; i++) {
+    const t = generatePlayerTag();
+    if (!existingTags.has(t)) return t;
+  }
+  return generatePlayerTag();
+}
+
+function sanitizeName(raw, fallback = 'Player') {
+  if (typeof raw !== 'string') return fallback;
+  const cleaned = raw.trim().replace(/\s+/g, ' ').slice(0, 18);
+  return cleaned.length > 0 ? cleaned : fallback;
+}
+
+function sanitizeAvatar(raw) {
+  if (typeof raw === 'string' && raw.trim().length > 0 && raw.trim().length <= 8) {
+    return raw.trim();
+  }
+  return DEFAULT_AVATARS[crypto.randomInt(0, DEFAULT_AVATARS.length)];
+}
+
+export class RoomManager {
+  constructor() {
+    this.rooms = new Map();
+    this.cleanupTimer = setInterval(() => this.cleanupStaleRooms(), 5 * 60 * 1000);
+    if (this.cleanupTimer.unref) this.cleanupTimer.unref();
+  }
+
+  destroy() {
+    clearInterval(this.cleanupTimer);
+    for (const room of this.rooms.values()) {
+      this.clearRoomTimers(room);
+    }
+    this.rooms.clear();
+  }
+
+  clearRoomTimers(room) {
+    if (room.botTimer) {
+      clearTimeout(room.botTimer);
+      room.botTimer = null;
+    }
+    if (room.botCatchTimer) {
+      clearTimeout(room.botCatchTimer);
+      room.botCatchTimer = null;
+    }
+  }
+
+  cleanupStaleRooms() {
+    const now = Date.now();
+    for (const [code, room] of this.rooms.entries()) {
+      const anyConnected = room.state.players.some((p) => !p.isBot && p.connected);
+      if (!anyConnected && now - room.lastActivity > 30 * 60 * 1000) {
+        this.clearRoomTimers(room);
+        this.rooms.delete(code);
+      }
+    }
+  }
+
+  getRoom(code) {
+    if (!code || typeof code !== 'string') return null;
+    return this.rooms.get(code.trim().toUpperCase()) || null;
+  }
+
+  getRoomSummary(code) {
+    const room = this.getRoom(code);
+    if (!room) return null;
+    return {
+      roomCode: room.code,
+      status: room.state.status,
+      playerCount: room.state.players.length,
+      maxPlayers: MAX_PLAYERS,
+      hostName: room.state.players.find((p) => p.id === room.hostId)?.name || 'Host',
+    };
+  }
+
+  createRoom({ name, avatar, sessionId, preferredTag, ws }) {
+    const code = generateRoomCode(this.rooms);
+    const playerId = generatePlayerId();
+    const playerTag = sanitizeTag(preferredTag);
+    const safeName = sanitizeName(name, `Player ${playerTag}`);
+    const safeAvatar = sanitizeAvatar(avatar);
+
+    const state = createInitialGameState();
+    const player = {
+      id: playerId,
+      tag: playerTag,
+      sessionId: typeof sessionId === 'string' && sessionId.length >= 6 ? sessionId : generatePlayerId(),
+      name: safeName,
+      avatar: safeAvatar,
+      isBot: false,
+      connected: true,
+      hand: [],
+      calledUno: false,
+      totalScore: 0,
+    };
+    state.players.push(player);
+
+    const room = {
+      code,
+      hostId: playerId,
+      state,
+      sockets: new Map([[playerId, ws]]),
+      voicePeers: new Map(), // playerId -> { muted: boolean }
+      chat: [],
+      botTimer: null,
+      botCatchTimer: null,
+      lastActivity: Date.now(),
+    };
+
+    this.rooms.set(code, room);
+    this.sendToPlayer(room, playerId, {
+      type: 'joined',
+      roomCode: code,
+      playerId,
+      playerTag,
+      sessionId: player.sessionId,
+      chat: room.chat,
+    });
+    this.broadcastState(room);
+    return { ok: true, room, playerId };
+  }
+
+  joinRoom({ roomCode, name, avatar, sessionId, preferredTag, ws }) {
+    const room = this.getRoom(roomCode);
+    if (!room) {
+      return { ok: false, error: 'Room not found. Double-check the invite link or code.' };
+    }
+    room.lastActivity = Date.now();
+
+    // Reconnect if this exact device/tab sessionId is already seated in the room
+    if (typeof sessionId === 'string' && sessionId.length >= 6) {
+      const existing = room.state.players.find((p) => !p.isBot && p.sessionId === sessionId);
+      if (existing) {
+        existing.connected = true;
+        if (typeof name === 'string' && name.trim().length > 0) {
+          existing.name = sanitizeName(name, existing.name);
+        }
+        if (typeof avatar === 'string' && avatar.trim().length > 0) {
+          existing.avatar = sanitizeAvatar(avatar);
+        }
+        const prevSocket = room.sockets.get(existing.id);
+        if (prevSocket && prevSocket !== ws && prevSocket.readyState === 1) {
+          try {
+            prevSocket.close(4001, 'Reconnected from another window');
+          } catch {}
+        }
+        room.sockets.set(existing.id, ws);
+        this.sendToPlayer(room, existing.id, {
+          type: 'joined',
+          roomCode: room.code,
+          playerId: existing.id,
+          playerTag: existing.tag,
+          sessionId: existing.sessionId,
+          chat: room.chat,
+          reconnected: true,
+        });
+        this.broadcastState(room);
+        return { ok: true, room, playerId: existing.id };
+      }
+    }
+
+    if (room.state.status !== 'lobby') {
+      return { ok: false, error: 'This game has already started. Wait for the next round!' };
+    }
+    if (room.state.players.length >= MAX_PLAYERS) {
+      return { ok: false, error: `Room is full (maximum ${MAX_PLAYERS} players).` };
+    }
+
+    // Every new device/session gets a brand-new unique playerId & tag
+    const playerId = generatePlayerId();
+    const usedTags = new Set(room.state.players.map((p) => p.tag));
+    const playerTag = sanitizeTag(preferredTag, usedTags);
+    const safeName = sanitizeName(name, `Player ${playerTag}`);
+    const safeAvatar = sanitizeAvatar(avatar);
+    const assignedSessionId =
+      typeof sessionId === 'string' && sessionId.length >= 6 ? sessionId : generatePlayerId();
+
+    const player = {
+      id: playerId,
+      tag: playerTag,
+      sessionId: assignedSessionId,
+      name: safeName,
+      avatar: safeAvatar,
+      isBot: false,
+      connected: true,
+      hand: [],
+      calledUno: false,
+      totalScore: 0,
+    };
+
+    room.state.players.push(player);
+    room.sockets.set(playerId, ws);
+
+    this.sendToPlayer(room, playerId, {
+      type: 'joined',
+      roomCode: room.code,
+      playerId,
+      playerTag,
+      sessionId: player.sessionId,
+      chat: room.chat,
+    });
+
+    this.pushSystemChat(room, `${player.avatar} ${player.name} joined the table (#${player.tag})`);
+    this.broadcastState(room);
+    return { ok: true, room, playerId };
+  }
+
+  handleDisconnect(roomCode, playerId, ws) {
+    const room = this.getRoom(roomCode);
+    if (!room) return;
+    if (room.sockets.get(playerId) !== ws) return;
+
+    room.sockets.delete(playerId);
+    const player = room.state.players.find((p) => p.id === playerId);
+    if (!player) return;
+
+    player.connected = false;
+    room.lastActivity = Date.now();
+    this.removeFromVoice(room, playerId);
+
+    this.broadcastState(room);
+  }
+
+  leaveRoom(roomCode, playerId) {
+    const room = this.getRoom(roomCode);
+    if (!room) return;
+    const idx = room.state.players.findIndex((p) => p.id === playerId);
+    if (idx === -1) return;
+
+    const [removed] = room.state.players.splice(idx, 1);
+    room.sockets.delete(playerId);
+    this.removeFromVoice(room, playerId);
+    room.lastActivity = Date.now();
+
+    if (room.state.players.filter((p) => !p.isBot).length === 0) {
+      this.clearRoomTimers(room);
+      this.rooms.delete(room.code);
+      return;
+    }
+
+    if (room.hostId === playerId) {
+      const nextHuman = room.state.players.find((p) => !p.isBot);
+      if (nextHuman) room.hostId = nextHuman.id;
+    }
+
+    if (room.state.status === 'playing') {
+      if (room.state.players.length < 2) {
+        room.state.status = 'lobby';
+        this.clearRoomTimers(room);
+        this.pushSystemChat(room, `${removed.name} left — returned to lobby.`);
+      } else {
+        if (room.state.currentTurnIndex >= room.state.players.length) {
+          room.state.currentTurnIndex = 0;
+        }
+        if (room.state.pendingSwapPlayerId === playerId) {
+          room.state.pendingSwapPlayerId = null;
+        }
+        if (room.state.unoVulnerablePlayerId === playerId) {
+          room.state.unoVulnerablePlayerId = null;
+        }
+        this.pushSystemChat(room, `${removed.name} left the table.`);
+        this.scheduleBotActions(room);
+      }
+    } else {
+      this.pushSystemChat(room, `${removed.name} left the lobby.`);
+    }
+
+    this.broadcastState(room);
+  }
+
+  updateProfile(room, playerId, { name, avatar }) {
+    const player = room.state.players.find((p) => p.id === playerId && !p.isBot);
+    if (!player) return { ok: false, error: 'Player not found.' };
+
+    const oldName = player.name;
+    if (typeof name === 'string' && name.trim().length > 0) {
+      player.name = sanitizeName(name, player.name);
+    }
+    if (typeof avatar === 'string' && avatar.trim().length > 0) {
+      player.avatar = sanitizeAvatar(avatar);
+    }
+    room.lastActivity = Date.now();
+
+    if (oldName !== player.name) {
+      this.pushSystemChat(room, `${oldName} changed their name to ${player.avatar} ${player.name}`);
+    }
+    this.broadcastState(room);
+    return { ok: true };
+  }
+
+  updateSettings(room, playerId, settings) {
+    if (room.hostId !== playerId) return { ok: false, error: 'Only the host can change rules.' };
+    if (room.state.status !== 'lobby') return { ok: false, error: 'Can only change rules in the lobby.' };
+    room.state.settings = sanitizeSettings({ ...room.state.settings, ...settings });
+    room.lastActivity = Date.now();
+    this.broadcastState(room);
+    return { ok: true };
+  }
+
+  addBot(room, playerId) {
+    if (room.hostId !== playerId) return { ok: false, error: 'Only the host can add bots.' };
+    if (room.state.status !== 'lobby') return { ok: false, error: 'Cannot add bots mid-game.' };
+    if (room.state.players.length >= MAX_PLAYERS) {
+      return { ok: false, error: `Maximum ${MAX_PLAYERS} players per room.` };
+    }
+
+    const usedNames = new Set(room.state.players.map((p) => p.name));
+    let botIndex = 0;
+    while (botIndex < BOT_NAMES.length && usedNames.has(BOT_NAMES[botIndex])) {
+      botIndex++;
+    }
+    const name = BOT_NAMES[botIndex] || `UNO Bot ${room.state.players.length + 1}`;
+    const avatar = BOT_AVATARS[botIndex % BOT_AVATARS.length];
+    const botId = 'bot_' + crypto.randomBytes(4).toString('hex');
+
+    room.state.players.push({
+      id: botId,
+      tag: 'BOT',
+      sessionId: null,
+      name,
+      avatar,
+      isBot: true,
+      connected: true,
+      hand: [],
+      calledUno: false,
+      totalScore: 0,
+    });
+    room.lastActivity = Date.now();
+    this.broadcastState(room);
+    return { ok: true };
+  }
+
+  removePlayer(room, hostId, targetId) {
+    if (room.hostId !== hostId) return { ok: false, error: 'Only the host can remove players.' };
+    if (room.state.status !== 'lobby') return { ok: false, error: 'Cannot remove players mid-game.' };
+    if (hostId === targetId) return { ok: false, error: 'Cannot remove yourself.' };
+
+    const idx = room.state.players.findIndex((p) => p.id === targetId);
+    if (idx === -1) return { ok: false, error: 'Player not found.' };
+    const [removed] = room.state.players.splice(idx, 1);
+
+    const sock = room.sockets.get(targetId);
+    if (sock && sock.readyState === 1) {
+      sock.send(JSON.stringify({ type: 'kicked', message: 'You were removed from the room by the host.' }));
+      sock.close(4002, 'Kicked');
+    }
+    room.sockets.delete(targetId);
+    this.pushSystemChat(room, `${removed.name} was removed from the lobby.`);
+    this.broadcastState(room);
+    return { ok: true };
+  }
+
+  startGame(room, playerId) {
+    if (room.hostId !== playerId) return { ok: false, error: 'Only the host can start the game.' };
+    if (room.state.status === 'playing') return { ok: false, error: 'Game is already in progress.' };
+    if (room.state.players.length < 2) {
+      return { ok: false, error: 'Need at least 2 players (invite a friend or add a bot!).' };
+    }
+
+    this.clearRoomTimers(room);
+    const res = startRound(room.state);
+    if (!res.ok) return res;
+
+    room.lastActivity = Date.now();
+    this.broadcastState(room);
+    // Give clients ~3.6s for the realistic 4-phase riffle-bridge-cut-deal animation before a Bot moves
+    this.scheduleBotActions(room, 3700);
+    return { ok: true };
+  }
+
+  returnToLobby(room, playerId) {
+    if (room.hostId !== playerId) return { ok: false, error: 'Only the host can return to lobby.' };
+    this.clearRoomTimers(room);
+    room.state.status = 'lobby';
+    room.state.drawPile = [];
+    room.state.discardPile = [];
+    room.state.pendingDrawCount = 0;
+    room.state.pendingDrawType = null;
+    room.state.drawnCardId = null;
+    room.state.pendingSwapPlayerId = null;
+    room.state.unoVulnerablePlayerId = null;
+    room.state.winnerId = null;
+    for (const p of room.state.players) {
+      p.hand = [];
+      p.calledUno = false;
+    }
+    this.broadcastState(room);
+    return { ok: true };
+  }
+
+  handleGameMessage(room, playerId, msg) {
+    room.lastActivity = Date.now();
+    let res = { ok: false, error: 'Unknown action.' };
+
+    switch (msg.type) {
+      case 'update_profile':
+        return this.updateProfile(room, playerId, msg);
+      case 'update_settings':
+        return this.updateSettings(room, playerId, msg.settings || {});
+      case 'add_bot':
+        return this.addBot(room, playerId);
+      case 'remove_player':
+        return this.removePlayer(room, playerId, msg.targetId);
+      case 'start_game':
+      case 'play_again':
+        return this.startGame(room, playerId);
+      case 'return_lobby':
+        return this.returnToLobby(room, playerId);
+      case 'play_card':
+        res = playCard(room.state, playerId, msg.cardId, msg.chosenColor);
+        break;
+      case 'draw_card':
+        res = drawAction(room.state, playerId);
+        break;
+      case 'pass_turn':
+        res = passTurn(room.state, playerId);
+        break;
+      case 'call_uno':
+        res = callUno(room.state, playerId);
+        break;
+      case 'catch_uno':
+        res = catchUno(room.state, playerId, msg.targetId);
+        break;
+      case 'choose_swap':
+        res = chooseSwapTarget(room.state, playerId, msg.targetId);
+        break;
+      case 'reaction':
+        return this.handleReaction(room, playerId, msg.emoji);
+      case 'chat':
+        return this.handleChat(room, playerId, msg.text);
+      case 'voice_join':
+        return this.handleVoiceJoin(room, playerId, Boolean(msg.muted));
+      case 'voice_leave':
+        return this.handleVoiceLeave(room, playerId);
+      case 'voice_mute':
+        return this.handleVoiceMute(room, playerId, Boolean(msg.muted));
+      case 'voice_signal':
+        return this.handleVoiceSignal(room, playerId, msg.targetId, msg.signal);
+      default:
+        return { ok: false, error: `Unsupported action: ${msg.type}` };
+    }
+
+    if (!res.ok) return res;
+
+    this.broadcastState(room);
+    this.scheduleBotActions(room);
+    return res;
+  }
+
+  handleVoiceJoin(room, playerId, muted = false) {
+    const player = room.state.players.find((p) => p.id === playerId && !p.isBot);
+    if (!player) return { ok: false, error: 'Player not found.' };
+
+    const existingPeers = Array.from(room.voicePeers.entries())
+      .filter(([id]) => id !== playerId)
+      .map(([id, info]) => ({ playerId: id, muted: info.muted }));
+
+    room.voicePeers.set(playerId, { muted: Boolean(muted) });
+
+    // Send the joining peer the current list of active voice peers to connect with
+    this.sendToPlayer(room, playerId, {
+      type: 'voice_peers',
+      peers: existingPeers,
+    });
+
+    // Notify everyone else in the room
+    this.broadcastExcept(room, playerId, {
+      type: 'voice_peer_joined',
+      playerId,
+      name: player.name,
+      muted: Boolean(muted),
+    });
+    this.broadcastState(room);
+    return { ok: true };
+  }
+
+  handleVoiceLeave(room, playerId) {
+    this.removeFromVoice(room, playerId);
+    this.broadcastState(room);
+    return { ok: true };
+  }
+
+  removeFromVoice(room, playerId) {
+    if (!room.voicePeers || !room.voicePeers.has(playerId)) return;
+    room.voicePeers.delete(playerId);
+    this.broadcastExcept(room, playerId, {
+      type: 'voice_peer_left',
+      playerId,
+    });
+  }
+
+  handleVoiceMute(room, playerId, muted) {
+    if (!room.voicePeers.has(playerId)) return { ok: false, error: 'Not in voice chat.' };
+    room.voicePeers.set(playerId, { muted: Boolean(muted) });
+    this.broadcast(room, {
+      type: 'voice_peer_muted',
+      playerId,
+      muted: Boolean(muted),
+    });
+    this.broadcastState(room);
+    return { ok: true };
+  }
+
+  handleVoiceSignal(room, fromId, targetId, signal) {
+    if (!targetId || !signal || typeof signal !== 'object') {
+      return { ok: false, error: 'Invalid voice signal.' };
+    }
+    if (!room.voicePeers.has(fromId) || !room.voicePeers.has(targetId)) {
+      return { ok: false, error: 'Target peer is not in voice chat.' };
+    }
+    this.sendToPlayer(room, targetId, {
+      type: 'voice_signal',
+      fromId,
+      signal,
+    });
+    return { ok: true };
+  }
+
+  broadcastExcept(room, excludePlayerId, payload) {
+    const data = JSON.stringify(payload);
+    for (const [pid, ws] of room.sockets.entries()) {
+      if (pid === excludePlayerId) continue;
+      if (ws && ws.readyState === 1) {
+        ws.send(data);
+      }
+    }
+  }
+
+  handleReaction(room, playerId, emoji) {
+    const allowed = ['🔥', '😂', '😱', '😭', '👏', '💀', '🃏', '😎', '💥', '❤️'];
+    if (!allowed.includes(emoji)) return { ok: false, error: 'Invalid reaction.' };
+    const player = room.state.players.find((p) => p.id === playerId);
+    if (!player) return { ok: false, error: 'Player not found.' };
+
+    this.broadcast(room, {
+      type: 'reaction',
+      playerId,
+      playerName: player.name,
+      emoji,
+      timestamp: Date.now(),
+    });
+    return { ok: true };
+  }
+
+  handleChat(room, playerId, text) {
+    if (typeof text !== 'string') return { ok: false, error: 'Empty message.' };
+    const clean = text.trim().slice(0, 180);
+    if (!clean) return { ok: false, error: 'Empty message.' };
+    const player = room.state.players.find((p) => p.id === playerId);
+    if (!player) return { ok: false, error: 'Player not found.' };
+
+    const entry = {
+      id: crypto.randomBytes(4).toString('hex'),
+      playerId,
+      name: player.name,
+      avatar: player.avatar,
+      text: clean,
+      timestamp: Date.now(),
+    };
+    room.chat.push(entry);
+    if (room.chat.length > 60) room.chat.shift();
+
+    this.broadcast(room, { type: 'chat', entry });
+    return { ok: true };
+  }
+
+  pushSystemChat(room, text) {
+    const entry = {
+      id: crypto.randomBytes(4).toString('hex'),
+      system: true,
+      text,
+      timestamp: Date.now(),
+    };
+    room.chat.push(entry);
+    if (room.chat.length > 60) room.chat.shift();
+    this.broadcast(room, { type: 'chat', entry });
+  }
+
+  scheduleBotActions(room, customDelayMs = null) {
+    this.clearRoomTimers(room);
+    const { state } = room;
+    if (state.status !== 'playing') return;
+
+    // Bots might catch a human who forgot to say UNO (fair 1.8s-2.8s delay)
+    if (state.unoVulnerablePlayerId) {
+      const catchingBot = state.players.find(
+        (p) => p.isBot && p.id !== state.unoVulnerablePlayerId
+      );
+      if (catchingBot && Math.random() < 0.55) {
+        room.botCatchTimer = setTimeout(() => {
+          if (state.status !== 'playing' || !state.unoVulnerablePlayerId) return;
+          const res = catchUno(state, catchingBot.id, state.unoVulnerablePlayerId);
+          if (res.ok) {
+            this.broadcastState(room);
+          }
+        }, 1800 + crypto.randomInt(0, 1000));
+      }
+    }
+
+    // Check if current actor (or swap chooser) is a bot
+    const actorId = state.pendingSwapPlayerId || state.players[state.currentTurnIndex]?.id;
+    const actor = state.players.find((p) => p.id === actorId);
+    if (!actor || !actor.isBot) return;
+
+    const delay = customDelayMs !== null ? customDelayMs : 950 + crypto.randomInt(0, 650);
+    room.botTimer = setTimeout(() => {
+      this.executeBotTurn(room, actor.id);
+    }, delay);
+  }
+
+  executeBotTurn(room, botId) {
+    const { state } = room;
+    if (state.status !== 'playing') return;
+
+    const action = chooseBotAction(state, botId);
+    if (!action) return;
+
+    if (action.type === 'choose_swap') {
+      chooseSwapTarget(state, botId, action.targetId);
+    } else if (action.type === 'play') {
+      if (action.callUnoFirst) {
+        callUno(state, botId);
+        this.broadcastState(room);
+        // Short beat before playing the card so everyone sees UNO! call
+        room.botTimer = setTimeout(() => {
+          if (state.status !== 'playing') return;
+          playCard(state, botId, action.cardId, action.chosenColor);
+          this.broadcastState(room);
+          this.scheduleBotActions(room);
+        }, 500);
+        return;
+      }
+      playCard(state, botId, action.cardId, action.chosenColor);
+    } else if (action.type === 'draw') {
+      drawAction(state, botId);
+    } else if (action.type === 'pass') {
+      passTurn(state, botId);
+    }
+
+    this.broadcastState(room);
+    this.scheduleBotActions(room);
+  }
+
+  sendToPlayer(room, playerId, payload) {
+    const ws = room.sockets.get(playerId);
+    if (ws && ws.readyState === 1) {
+      ws.send(JSON.stringify(payload));
+    }
+  }
+
+  broadcast(room, payload) {
+    const data = JSON.stringify(payload);
+    for (const ws of room.sockets.values()) {
+      if (ws && ws.readyState === 1) {
+        ws.send(data);
+      }
+    }
+  }
+
+  broadcastState(room) {
+    for (const player of room.state.players) {
+      if (player.isBot) continue;
+      const ws = room.sockets.get(player.id);
+      if (!ws || ws.readyState !== 1) continue;
+
+      const serialized = serializeStateForPlayer(
+        room.state,
+        player.id,
+        room.hostId,
+        room.code
+      );
+      // Enrich players with tags and on-win hands (only revealed when round finished!)
+      serialized.players = serialized.players.map((p) => {
+        const full = room.state.players.find((orig) => orig.id === p.id);
+        const voiceInfo = room.voicePeers?.get(p.id) || null;
+        return {
+          ...p,
+          tag: full?.tag || '',
+          inVoice: Boolean(voiceInfo),
+          voiceMuted: voiceInfo ? voiceInfo.muted : false,
+          // Reveal remaining cards only after the round finishes for the victory point tally animation!
+          revealedHand: room.state.status === 'finished' ? full?.hand || [] : undefined,
+        };
+      });
+
+      ws.send(JSON.stringify({ type: 'state', state: serialized }));
+    }
+  }
+}

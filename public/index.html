@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#061311" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>UNO Online — Play With Friends</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Full-screen celebratory confetti & fireworks canvas -->
+  <canvas id="confetti-canvas" class="confetti-canvas" aria-hidden="true"></canvas>
+
+  <!-- Full-screen animation stage (riffle shuffle, card dealing, flying cards, shockwaves, banners) -->
+  <div id="fx-layer" class="fx-layer" aria-hidden="true"></div>
+
+  <!-- Toast notifications -->
+  <div id="toast-container" class="toast-container" role="status" aria-live="polite"></div>
+
+  <!-- Mobile Portrait Rotate Helper (shown ONLY on touch phones held vertically) -->
+  <div id="rotate-hint-bar" class="rotate-hint-bar">
+    <span>📱 Rotate phone horizontally for full tabletop view</span>
+    <button id="btn-go-landscape" class="btn btn-primary btn-xs" type="button">Go Horizontal ⛶</button>
+    <button id="btn-dismiss-rotate" class="rotate-dismiss" type="button" aria-label="Dismiss">✕</button>
+  </div>
+
+  <!-- =========================================================
+       SCREEN 1: HOME / INVITE-LINK JOIN SCREEN (WIDE HORIZONTAL)
+       ========================================================= -->
+  <main id="screen-home" class="screen screen-home active">
+    <div class="home-bg-glow"></div>
+    <div class="home-card home-card-horizontal glass-panel">
+      <!-- Left Column: Brand Hero + Invite / Create / Join Actions -->
+      <div class="home-col-left">
+        <div class="brand-hero">
+          <div class="hero-card-fan" aria-hidden="true">
+            <span class="mini-hero-card c-red">7</span>
+            <span class="mini-hero-card c-blue">⇄</span>
+            <span class="mini-hero-card c-wild">+4</span>
+            <span class="mini-hero-card c-yellow">⊘</span>
+            <span class="mini-hero-card c-green">+2</span>
+          </div>
+          <h1 class="brand-title">UNO <span class="accent-gold">ONLINE</span></h1>
+          <p class="brand-subtitle">Play live with 2–8 friends via a single shareable link</p>
+        </div>
+
+        <!-- Dynamic Invite Banner (shown when opening ?room=XXXXXX link) -->
+        <div id="invite-banner" class="invite-banner hidden">
+          <div class="invite-badge">🔗 INVITE LINK DETECTED</div>
+          <div class="invite-title" id="invite-room-title">Joining Room...</div>
+          <div class="invite-meta" id="invite-room-meta">Checking room players...</div>
+        </div>
+
+        <!-- Actions when joining via direct link -->
+        <div id="home-invite-actions" class="action-stack hidden">
+          <button id="btn-join-invite" class="btn btn-primary btn-xl btn-glow" type="button">
+            🚀 Join Game Room
+          </button>
+          <button id="btn-switch-to-create" class="btn btn-ghost btn-sm" type="button">
+            Or create a brand-new room instead
+          </button>
+        </div>
+
+        <!-- Standard Home Actions -->
+        <div id="home-default-actions" class="action-stack">
+          <button id="btn-create-room" class="btn btn-primary btn-xl btn-glow" type="button">
+            ✨ Create Private Room &amp; Get Link
+          </button>
+
+          <div class="divider-row"><span>OR JOIN WITH CODE</span></div>
+
+          <div class="join-code-row">
+            <input
+              id="input-room-code"
+              type="text"
+              class="text-input code-input"
+              maxlength="8"
+              placeholder="ROOM CODE (e.g. K7M9XP)"
+              autocomplete="off"
+            />
+            <button id="btn-join-code" class="btn btn-secondary btn-lg" type="button">Join</button>
+          </div>
+        </div>
+
+        <div class="home-features-strip">
+          <span>🃏 Full Shuffle &amp; Deal FX</span>
+          <span>👥 2–8 Players</span>
+          <span>🆔 Unique ID Per Device</span>
+          <span>🏆 Victory Fireworks</span>
+        </div>
+      </div>
+
+      <!-- Right Column: Unique Device ID + Editable Preferred Name & Avatar -->
+      <div class="home-col-right">
+        <div class="profile-setup-box">
+          <div class="device-id-row">
+            <span class="device-id-label">New Device Session ID</span>
+            <span id="home-device-id" class="device-id-pill">#----</span>
+          </div>
+
+          <label class="field-label" for="input-player-name">Your Preferred Name (editable anytime)</label>
+          <div class="name-input-row">
+            <span id="selected-avatar-preview" class="avatar-preview-bubble">😎</span>
+            <input
+              id="input-player-name"
+              type="text"
+              class="text-input"
+              maxlength="18"
+              placeholder="Type your preferred name..."
+              autocomplete="nickname"
+            />
+          </div>
+
+          <div class="field-label avatar-label">Pick Your Avatar</div>
+          <div id="home-avatar-picker" class="avatar-grid" role="radiogroup" aria-label="Choose avatar"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- =========================================================
+       SCREEN 2: WAITING LOBBY
+       ========================================================= -->
+  <section id="screen-lobby" class="screen screen-lobby">
+    <div class="lobby-shell">
+      <header class="lobby-header glass-panel">
+        <div class="lobby-brand">
+          <span class="logo-pill">UNO</span>
+          <div>
+            <h2>Game Lobby</h2>
+            <p class="muted-text">Share the invite link — each friend gets their own unique ID &amp; custom name</p>
+          </div>
+        </div>
+        <div class="lobby-header-actions">
+          <button id="btn-lobby-voice" class="btn btn-voice-join btn-sm" type="button" title="Join Live Voice Chat">
+            🎙️ <span id="lobby-voice-label">Join Voice</span>
+          </button>
+          <button id="btn-lobby-mic" class="btn btn-icon hidden" type="button" title="Mute / Unmute Mic">🎤</button>
+          <button id="btn-lobby-edit-profile" class="btn btn-soft btn-sm" type="button">✏️ Change My Name</button>
+          <button id="btn-lobby-sound" class="btn btn-icon" type="button" title="Toggle Sound">🔊</button>
+          <button id="btn-lobby-leave" class="btn btn-danger-soft btn-sm" type="button">Leave</button>
+        </div>
+      </header>
+
+      <!-- Shareable Online Link Hero Card -->
+      <div class="share-link-card glass-panel">
+        <div class="share-left">
+          <span class="share-eyebrow">ONLINE INVITE LINK — SEND TO FRIENDS (UP TO 8 PLAYERS)</span>
+          <div class="share-url-row">
+            <input id="lobby-share-url" class="share-url-input" type="text" readonly />
+            <button id="btn-copy-link" class="btn btn-primary" type="button">📋 Copy Link</button>
+            <button id="btn-native-share" class="btn btn-secondary hidden" type="button">📤 Share</button>
+          </div>
+        </div>
+        <div class="share-code-box">
+          <span class="share-eyebrow">ROOM CODE</span>
+          <div id="lobby-room-code" class="room-code-big">------</div>
+        </div>
+      </div>
+
+      <div class="lobby-grid">
+        <!-- Players Panel (2 to 8 seats) -->
+        <div class="glass-panel lobby-players-panel">
+          <div class="panel-header">
+            <h3>Players Seated <span id="lobby-player-count" class="count-pill">1 / 8</span></h3>
+            <button id="btn-add-bot" class="btn btn-secondary btn-sm hidden" type="button">🤖 + Add Smart Bot</button>
+          </div>
+          <div id="lobby-seats-grid" class="seats-grid"></div>
+        </div>
+
+        <!-- House Rules Panel -->
+        <div class="glass-panel lobby-rules-panel">
+          <div class="panel-header">
+            <h3>House Rules</h3>
+            <span id="rules-host-note" class="muted-pill">Host Controls</span>
+          </div>
+
+          <div class="rules-list">
+            <label class="rule-toggle-row">
+              <div>
+                <div class="rule-title">⚡ Stack +2 and +4 Cards</div>
+                <div class="rule-desc">Chain +2 on +2, or +4 on +2/+4 to pass the penalty forward</div>
+              </div>
+              <input id="rule-stacking" type="checkbox" class="toggle-switch" checked />
+            </label>
+
+            <label class="rule-toggle-row">
+              <div>
+                <div class="rule-title">♾️ Draw Until Playable</div>
+                <div class="rule-desc">Keep drawing until you find a playable card (OFF = official draw 1)</div>
+              </div>
+              <input id="rule-draw-until" type="checkbox" class="toggle-switch" />
+            </label>
+
+            <label class="rule-toggle-row">
+              <div>
+                <div class="rule-title">🔄 7-0 Swap &amp; Rotate Chaos</div>
+                <div class="rule-desc">Play a 7 to swap hands with anyone; play a 0 to rotate all hands!</div>
+              </div>
+              <input id="rule-seven-zero" type="checkbox" class="toggle-switch" />
+            </label>
+
+            <div class="rule-select-row">
+              <div>
+                <div class="rule-title">🃏 Starting Cards</div>
+                <div class="rule-desc">Cards dealt to each player at shuffle</div>
+              </div>
+              <div id="rule-cards-group" class="segmented-control">
+                <button type="button" class="seg-btn" data-cards="5">5</button>
+                <button type="button" class="seg-btn active" data-cards="7">7</button>
+                <button type="button" class="seg-btn" data-cards="10">10</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="lobby-start-footer">
+            <button id="btn-start-game" class="btn btn-primary btn-xl btn-glow full-width hidden" type="button">
+              🎴 Shuffle Deck &amp; Start Match!
+            </button>
+            <div id="guest-waiting-banner" class="waiting-banner hidden">
+              <span class="pulse-dot"></span> Waiting for the host to start the match...
+            </div>
+            <p id="start-hint-text" class="start-hint">Invite at least 1 friend via the link above — or add a Smart Bot!</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       SCREEN 3: LIVE GAME TABLE
+       ========================================================= -->
+  <section id="screen-game" class="screen screen-game">
+    <!-- Top Compact HUD -->
+    <header class="game-hud">
+      <div class="hud-left">
+        <span class="logo-pill logo-pill-sm">UNO</span>
+        <button id="btn-hud-copy-link" class="hud-chip" type="button" title="Copy Room Invite Link">
+          🔗 <span id="hud-room-code">------</span>
+        </button>
+        <span id="hud-round-badge" class="hud-chip hud-chip-muted">Round 1</span>
+        <span id="hud-shuffle-proof" class="hud-chip hud-chip-proof hidden" title="Cryptographically Fair Server Shuffle Seed">🔒 Fair</span>
+      </div>
+
+      <div class="hud-center">
+        <div id="hud-active-color-pill" class="active-color-pill color-red">
+          <span class="color-swatch-dot"></span>
+          <span id="hud-active-color-text">RED</span>
+        </div>
+
+        <!-- Live Voice Talking Controls -->
+        <div class="voice-hud-group" id="voice-hud-group">
+          <button id="btn-hud-voice" class="hud-btn hud-btn-voice" type="button" title="Join / Leave Live Voice Chat">
+            🎙️ <span class="hud-btn-label" id="hud-voice-label">Voice</span>
+          </button>
+          <button id="btn-hud-mic" class="hud-btn hud-btn-mic hidden" type="button" title="Mute / Unmute Mic">🎤</button>
+          <button id="btn-hud-ptt-mode" class="hud-btn hud-btn-ptt hidden" type="button" title="Toggle Push-To-Talk (Hold Space or Talk button)">PTT</button>
+          <button id="btn-hud-deafen" class="hud-btn hidden" type="button" title="Mute / Unmute Incoming Voices">🎧</button>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <button id="btn-hud-edit-profile" class="hud-btn" type="button" title="Change Your Preferred Name & Avatar">
+          ✏️ <span class="hud-btn-label" id="hud-my-name">You</span>
+        </button>
+        <button id="btn-hud-fullscreen" class="hud-btn" type="button" title="Fullscreen Landscape Mode">⛶</button>
+        <button id="btn-hud-sound" class="hud-btn" type="button" title="Toggle Sound">🔊</button>
+        <button id="btn-hud-chat" class="hud-btn" type="button" title="Room Chat">
+          💬 <span id="chat-unread-badge" class="unread-badge hidden">0</span>
+        </button>
+        <button id="btn-hud-leave" class="hud-btn hud-btn-danger" type="button" title="Leave Match">✕</button>
+      </div>
+    </header>
+
+    <!-- Horizontal Stadium Felt Table Arena -->
+    <div id="table-arena" class="table-arena active-color-red">
+      <div class="table-felt-stadium"></div>
+
+      <!-- Opponents Ring (dynamically positions 1–7 opponents around the horizontal oval!) -->
+      <div id="opponents-ring" class="opponents-ring" data-opponents="1"></div>
+
+      <!-- Center Table Play Pit (Wide Horizontal Oval Orbit + Side-by-Side Piles) -->
+      <div class="center-pit">
+        <!-- Wide Horizontal Orbital Direction Track -->
+        <div id="direction-ring" class="direction-ring dir-cw" aria-hidden="true">
+          <svg viewBox="0 0 560 230" class="direction-ring-svg">
+            <defs>
+              <linearGradient id="dirGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="var(--active-accent)" stop-opacity="0.22" />
+                <stop offset="50%" stop-color="var(--active-accent)" stop-opacity="0.95" />
+                <stop offset="100%" stop-color="#ffffff" stop-opacity="0.9" />
+              </linearGradient>
+            </defs>
+            <rect x="26" y="18" width="508" height="194" rx="97" ry="97"
+                  fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="2" />
+            <path class="orbit-dash-track"
+                  d="M 125 18 H 435 A 97 97 0 0 1 534 115 A 97 97 0 0 1 435 212 H 125 A 97 97 0 0 1 26 115 A 97 97 0 0 1 125 18 Z"
+                  fill="none" stroke="url(#dirGrad)" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="18 14" />
+            <polygon points="300,18 282,9 286,18 282,27" fill="var(--active-accent)" />
+            <polygon points="260,212 278,203 274,212 278,221" fill="var(--active-accent)" />
+          </svg>
+        </div>
+
+        <!-- Active Stack Warning Badge -->
+        <div id="stack-badge" class="stack-badge hidden">
+          ⚡ STACK <span id="stack-badge-count">+2</span>
+        </div>
+
+        <!-- Center Piles (Draw Pile + Direction Badge + Discard Pile Horizontally) -->
+        <div class="piles-row">
+          <!-- 3D Draw Pile -->
+          <div class="pile-slot draw-pile-slot">
+            <button id="draw-pile-btn" class="draw-pile-btn" type="button" aria-label="Draw Card">
+              <div class="deck-stack-depth" aria-hidden="true">
+                <div class="deck-layer layer-3"></div>
+                <div class="deck-layer layer-2"></div>
+                <div class="deck-layer layer-1"></div>
+              </div>
+              <div id="draw-pile-top" class="draw-pile-top"></div>
+              <span id="draw-action-callout" class="draw-callout hidden">DRAW</span>
+            </button>
+            <div class="pile-caption">
+              Deck <span id="draw-pile-count" class="pile-count-num">108</span>
+            </div>
+          </div>
+
+          <!-- Center Horizontal Direction Emblem -->
+          <div class="center-direction-chip" id="center-dir-chip" aria-hidden="true">
+            <span class="center-dir-icon">↻</span>
+          </div>
+
+          <!-- 3D Messy Discard Pile -->
+          <div class="pile-slot discard-pile-slot">
+            <div id="discard-halo" class="discard-halo"></div>
+            <div id="discard-pile" class="discard-pile" aria-label="Discard Pile"></div>
+            <div class="pile-caption" id="discard-caption">Discard</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Compact Horizontal Bottom Cockpit: Profile/Status | Wide Hand | UNO & Actions -->
+    <footer id="player-dock" class="player-dock player-dock-horizontal">
+      <div class="dock-left-wing">
+        <div id="my-seat-anchor" class="my-seat-pill">
+          <span id="my-avatar-badge" class="my-avatar-sm">😎</span>
+          <div class="my-meta-col">
+            <div class="my-name-line">
+              <span id="my-name-badge">You</span>
+              <span id="my-tag-badge" class="tag-mini">#----</span>
+            </div>
+            <span id="my-cards-score" class="my-sub-line">0 cards • 0 pts</span>
+          </div>
+          <span id="my-uno-status-pill" class="uno-safe-pill hidden">UNO!</span>
+        </div>
+
+        <div id="turn-banner" class="turn-banner">Waiting for match...</div>
+
+        <div class="dock-mini-row">
+          <button id="btn-sort-hand" class="btn btn-soft btn-xs" type="button" title="Sort your hand by color & value">
+            ↕ Sort
+          </button>
+          <div class="reaction-bar" aria-label="Quick reactions">
+            <button type="button" class="react-btn" data-emoji="🔥">🔥</button>
+            <button type="button" class="react-btn" data-emoji="😂">😂</button>
+            <button type="button" class="react-btn" data-emoji="😱">😱</button>
+            <button type="button" class="react-btn" data-emoji="😭">😭</button>
+            <button type="button" class="react-btn" data-emoji="👏">👏</button>
+            <button type="button" class="react-btn" data-emoji="💀">💀</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Wide Horizontal Fanned Hand -->
+      <div class="hand-stage">
+        <div id="my-hand" class="my-hand" aria-label="Your UNO Hand"></div>
+      </div>
+
+      <!-- Right Action Wing: UNO! Shout + Pass + Push-To-Talk Hold Button -->
+      <div class="dock-right-wing">
+        <button id="btn-uno-shout" class="btn-uno-shout" type="button" disabled>
+          <span class="uno-shout-text">UNO!</span>
+        </button>
+        <button id="btn-pass-turn" class="btn btn-secondary btn-pass hidden" type="button">
+          Pass ⏭
+        </button>
+        <button id="btn-hold-talk" class="btn btn-hold-talk hidden" type="button">
+          🎙️ Hold to Talk
+        </button>
+      </div>
+    </footer>
+  </section>
+
+  <!-- =========================================================
+       MODALS & DRAWERS
+       ========================================================= -->
+
+  <!-- Wild Color Picker Wheel -->
+  <div id="modal-wild" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Choose Wild Color">
+    <div class="wild-modal-card glass-panel">
+      <h3>Choose Active Color</h3>
+      <p class="muted-text">Pick the next color to play</p>
+      <div class="wild-wheel">
+        <button type="button" class="wild-petal petal-red" data-color="red"><span>RED</span></button>
+        <button type="button" class="wild-petal petal-blue" data-color="blue"><span>BLUE</span></button>
+        <button type="button" class="wild-petal petal-yellow" data-color="yellow"><span>YELLOW</span></button>
+        <button type="button" class="wild-petal petal-green" data-color="green"><span>GREEN</span></button>
+        <div class="wild-wheel-hub">WILD</div>
+      </div>
+      <button id="btn-cancel-wild" type="button" class="btn btn-ghost btn-sm">Cancel</button>
+    </div>
+  </div>
+
+  <!-- 7-Swap Target Picker -->
+  <div id="modal-swap" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Swap Hands">
+    <div class="modal-box glass-panel">
+      <h3>🔄 Lucky 7 — Swap Hands!</h3>
+      <p class="muted-text">Choose a player to trade your entire hand with</p>
+      <div id="swap-targets-list" class="swap-targets-list"></div>
+    </div>
+  </div>
+
+  <!-- Edit Preferred Name & Avatar Modal (works in Lobby AND Mid-Game!) -->
+  <div id="modal-profile" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Change Your Name & Avatar">
+    <div class="modal-box glass-panel">
+      <div class="modal-head-row">
+        <h3>✏️ Customize Your Profile</h3>
+        <button id="btn-close-profile" type="button" class="btn-close-x">✕</button>
+      </div>
+      <div class="device-id-row">
+        <span class="device-id-label">Your Unique Player ID</span>
+        <span id="modal-device-id" class="device-id-pill">#----</span>
+      </div>
+      <label class="field-label" for="input-edit-name">Preferred Display Name</label>
+      <input id="input-edit-name" type="text" class="text-input" maxlength="18" placeholder="Enter your preferred name..." />
+      <div class="field-label avatar-label">Avatar</div>
+      <div id="modal-avatar-picker" class="avatar-grid"></div>
+      <div class="modal-actions-row">
+        <button id="btn-cancel-profile" type="button" class="btn btn-ghost">Cancel</button>
+        <button id="btn-save-profile" type="button" class="btn btn-primary">Save Changes</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Victory Celebration & Animated Point Tally Modal (Wide Horizontal 2-Col) -->
+  <div id="modal-victory" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Round Winner">
+    <div class="victory-modal victory-modal-horizontal glass-panel">
+      <div class="victory-rays" aria-hidden="true"></div>
+      <div class="victory-col-left">
+        <div class="victory-trophy-wrap">
+          <div class="victory-crown">👑</div>
+          <div id="victory-winner-avatar" class="victory-avatar">😎</div>
+        </div>
+        <div class="victory-eyebrow">ROUND WINNER!</div>
+        <h2 id="victory-winner-name" class="victory-title">Player Wins!</h2>
+        <div class="victory-points-pill">
+          +<span id="victory-points-counter">0</span> POINTS EARNED
+        </div>
+        <div class="victory-actions">
+          <button id="btn-victory-rematch" type="button" class="btn btn-primary btn-xl btn-glow hidden">
+            🎴 Shuffle &amp; Play Next Round!
+          </button>
+          <button id="btn-victory-lobby" type="button" class="btn btn-secondary hidden">
+            Back to Lobby
+          </button>
+          <div id="victory-guest-wait" class="waiting-banner hidden">
+            <span class="pulse-dot"></span> Waiting for host to start the next round...
+          </div>
+        </div>
+      </div>
+
+      <div class="victory-col-right">
+        <!-- Revealed Opponents' Remaining Cards -->
+        <div id="victory-revealed-hands" class="victory-revealed-hands"></div>
+
+        <!-- Full Match Leaderboard -->
+        <div class="victory-leaderboard">
+          <h4>🏆 Match Standings</h4>
+          <div id="victory-standings-list" class="standings-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Slide-out Room Chat Drawer -->
+  <aside id="chat-drawer" class="chat-drawer hidden" aria-label="Room Chat">
+    <div class="chat-header">
+      <h4>💬 Room Chat</h4>
+      <button id="btn-close-chat" type="button" class="btn-close-x">✕</button>
+    </div>
+    <div id="chat-messages" class="chat-messages"></div>
+    <form id="chat-form" class="chat-form">
+      <input id="chat-input" type="text" class="text-input chat-input" maxlength="180" placeholder="Say something..." autocomplete="off" />
+      <button type="submit" class="btn btn-primary btn-sm">Send</button>
+    </form>
+  </aside>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
