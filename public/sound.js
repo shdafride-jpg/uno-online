@@ -207,6 +207,18 @@ class SoundFX {
     this.playSoftNote(587.33, 659.25, 0.04, 0.03, 0);
   }
 
+  // Gentle soft wooden-chime warning tick for 3-2-1 countdown
+  playCountdownTick(sec = 3) {
+    const pitchMap = { 3: 523.25, 2: 659.25, 1: 783.99 };
+    const freq = pitchMap[sec] || 587.33;
+    this.playSoftNote(freq, freq * 0.99, 0.11, 0.055, 0, 'sine');
+  }
+
+  playAutoPlayStart() {
+    this.playSoftNote(523.25, 392, 0.14, 0.05, 0, 'sine');
+    this.playSoftNote(392, 329.63, 0.18, 0.045, 0.1, 'sine');
+  }
+
   playVictoryFanfare() {
     // Soft, joyful harp/kalimba major-9 celebration (pleasant & non-noisy)
     const melody = [

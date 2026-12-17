@@ -411,3 +411,76 @@ test('live server supports 8 unique device IDs, live name editing, gameplay, and
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test('turn timeout triggers Auto-Play until human player resumes manual control', async () => {
+  const { server } = createUnoServer({
+    turnTimeoutMs: 220,
+    dealGraceMs: 0,
+    botTurnDelayMs: 60,
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const baseWs = `ws://127.0.0.1:${port}`;
+  const sockets = [];
+
+  try {
+    const p1 = await connectClient(baseWs);
+    const p2 = await connectClient(baseWs);
+    sockets.push(p1, p2);
+
+    p1.sendJson({ type: 'create_room', name: 'AfkHost', sessionId: 'afk_p1' });
+    const j1 = await p1.waitFor((m) => m.type === 'joined');
+    p2.sendJson({ type: 'join_room', roomCode: j1.roomCode, name: 'ActiveFriend', sessionId: 'afk_p2' });
+    await p2.waitFor((m) => m.type === 'joined');
+
+    // Start game: whoever goes first receives a live turn timer and will time out after 220ms
+    p1.sendJson({ type: 'start_game' });
+    const startState = await p1.waitFor((m) => m.type === 'state' && m.state.status === 'playing');
+    assert.equal(startState.state.turnDurationMs, 220);
+    assert.ok(startState.state.turnRemainingMs > 0);
+
+    const firstActorId = startState.state.turnActorId;
+    const firstClient = firstActorId === j1.playerId ? p1 : p2;
+
+    // Wait for first player to time out and enter autoPlay: true while server plays their turn
+    const timedOutState = await p1.waitFor(
+      (m) =>
+        m.type === 'state' &&
+        m.state.players.some((pl) => pl.id === firstActorId && pl.autoPlay === true) &&
+        m.state.lastAction?.seq > startState.state.lastAction.seq,
+      3000
+    );
+    assert.equal(
+      timedOutState.state.players.find((pl) => pl.id === firstActorId).autoPlay,
+      true
+    );
+
+    // Wait for at least one more automated turn proving Auto-Play continues until player returns!
+    const seqAfterFirstAuto = timedOutState.state.lastAction.seq;
+    const continuedState = await p1.waitFor(
+      (m) => m.type === 'state' && m.state.lastAction?.seq > seqAfterFirstAuto,
+      3000
+    );
+    assert.ok(continuedState.state.lastAction.seq > seqAfterFirstAuto);
+
+    // First player comes back and resumes manual control!
+    firstClient.sendJson({ type: 'resume_manual' });
+    const resumedState = await p1.waitFor(
+      (m) =>
+        m.type === 'state' &&
+        m.state.players.some((pl) => pl.id === firstActorId && pl.autoPlay === false),
+      3000
+    );
+    assert.equal(
+      resumedState.state.players.find((pl) => pl.id === firstActorId).autoPlay,
+      false
+    );
+  } finally {
+    for (const ws of sockets) {
+      try {
+        ws.close();
+      } catch {}
+    }
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

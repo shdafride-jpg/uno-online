@@ -81,6 +81,13 @@ const appState = {
   lastClickedCardRect: null,
   unreadChat: 0,
   chatOpen: false,
+
+  turnDurationMs: 10000,
+  turnGraceUntilPerf: 0,
+  turnDeadlinePerf: 0,
+  turnActorId: null,
+  lastWarnSecond: null,
+  wasMyAutoPlay: false,
 };
 
 try {
@@ -683,6 +690,14 @@ function resetToHome() {
   appState.game = null;
   appState.lastProcessedSeq = 0;
   appState.isAnimatingDeal = false;
+  appState.turnDeadlinePerf = 0;
+  appState.turnGraceUntilPerf = 0;
+  appState.turnActorId = null;
+  appState.lastWarnSecond = null;
+  appState.wasMyAutoPlay = false;
+  $('turn-countdown-overlay')?.classList.add('hidden');
+  $('autoplay-banner')?.classList.add('hidden');
+  $('turn-timer-wrap')?.classList.add('hidden');
   $('modal-victory').classList.add('hidden');
   $('modal-wild').classList.add('hidden');
   $('modal-swap').classList.add('hidden');
@@ -982,6 +997,9 @@ function renderGameTable(state) {
     stackBadge.classList.add('hidden');
   }
 
+  // Sync 10-second turn timer & AFK Auto-Play banner
+  syncTurnTimerFromState(state);
+
   // Opponents Ring (ordered clockwise starting immediately after viewer!)
   renderOpponentsRing(state, meIndex);
 
@@ -1034,6 +1052,9 @@ function renderOpponentsRing(state, meIndex) {
     const voiceTag = opp.inVoice
       ? `<span class="voice-status-tag ${opp.voiceMuted ? 'muted' : ''}" title="${opp.voiceMuted ? 'Mic Muted' : 'In Voice Chat'}">${opp.voiceMuted ? '🔇' : '🎙️'}</span>`
       : '';
+    const autoTag = opp.autoPlay
+      ? `<span class="opp-auto-tag" title="AFK Auto-Play active">🤖 AUTO</span>`
+      : '';
 
     seat.innerHTML = `
       <div class="opp-avatar-wrap">
@@ -1043,6 +1064,7 @@ function renderOpponentsRing(state, meIndex) {
       <div class="opp-info">
         <div class="opp-name">
           ${escapeHtml(opp.name)}
+          ${autoTag}
           ${voiceTag}
           <span class="speaking-bars" aria-hidden="true"><i></i><i></i><i></i></span>
         </div>
@@ -1051,6 +1073,7 @@ function renderOpponentsRing(state, meIndex) {
           <span class="opp-card-count">${opp.cardCount}</span>
         </div>
       </div>
+      <span class="opp-timer-chip hidden" data-timer-for="${opp.id}">10s</span>
       ${showUnoSafe ? '<span class="opp-uno-badge">UNO!</span>' : ''}
       ${showCatchBtn ? `<button type="button" class="btn-catch-uno" data-catch-id="${opp.id}">🚨 CATCH! +2</button>` : ''}
     `;
@@ -2329,6 +2352,12 @@ function initEventListeners() {
     sendWS({ type: 'pass_turn' });
   });
 
+  $('btn-resume-manual')?.addEventListener('click', () => {
+    soundFX.playClick();
+    sendWS({ type: 'resume_manual' });
+    showToast('👋 Back in manual control!', 'success', 2000);
+  });
+
   $('btn-sort-hand').addEventListener('click', () => {
     soundFX.playClick();
     appState.handSorted = !appState.handSorted;
@@ -2404,6 +2433,127 @@ function initEventListeners() {
     if (e.key === 'Escape') $('btn-cancel-wild').click();
   });
 }
+
+// =========================================================================
+// 10-SECOND TURN TIMER, 3-2-1 WARNING OVERLAY & AUTO-PLAY TICKER
+// =========================================================================
+let lastTimerStateRef = null;
+
+function syncTurnTimerFromState(state) {
+  const nowPerf = performance.now();
+  const isPlaying = state && state.status === 'playing';
+
+  // Auto-Play Banner & gentle notification when Auto-Play kicks in
+  const myAuto = Boolean(isPlaying && state.myAutoPlay);
+  $('autoplay-banner')?.classList.toggle('hidden', !myAuto);
+  if (myAuto && !appState.wasMyAutoPlay) {
+    soundFX.playAutoPlayStart();
+    showToast('🤖 Auto-Play took over! Tap Resume or play any card to take control.', 'info', 3500);
+  }
+  appState.wasMyAutoPlay = myAuto;
+
+  // Only re-anchor the local deadline when a fresh server state packet arrives
+  if (state === lastTimerStateRef) {
+    updateTurnTimerDisplay();
+    return;
+  }
+  lastTimerStateRef = state;
+
+  if (!isPlaying || state.turnRemainingMs === null || state.turnRemainingMs === undefined) {
+    appState.turnDeadlinePerf = 0;
+    appState.turnGraceUntilPerf = 0;
+    appState.turnActorId = null;
+    appState.lastWarnSecond = null;
+    updateTurnTimerDisplay();
+    return;
+  }
+
+  appState.turnDurationMs = state.turnDurationMs || 10000;
+  appState.turnGraceUntilPerf = state.turnGraceMs > 0 ? nowPerf + state.turnGraceMs : 0;
+  appState.turnDeadlinePerf = nowPerf + state.turnRemainingMs;
+
+  if (appState.turnActorId !== state.turnActorId) {
+    appState.turnActorId = state.turnActorId;
+    appState.lastWarnSecond = null;
+  }
+  updateTurnTimerDisplay();
+}
+
+function updateTurnTimerDisplay() {
+  const timerWrap = $('turn-timer-wrap');
+  const timerFill = $('turn-timer-fill');
+  const timerText = $('turn-timer-text');
+  const warnOverlay = $('turn-countdown-overlay');
+  const warnNum = $('turn-countdown-num');
+
+  // Hide all opponent timer chips first
+  document.querySelectorAll('.opp-timer-chip').forEach((el) => el.classList.add('hidden'));
+
+  const state = appState.game;
+  if (
+    !state ||
+    state.status !== 'playing' ||
+    !appState.turnDeadlinePerf ||
+    appState.isAnimatingDeal
+  ) {
+    timerWrap?.classList.add('hidden');
+    warnOverlay?.classList.add('hidden');
+    return;
+  }
+
+  const nowPerf = performance.now();
+  if (appState.turnGraceUntilPerf && nowPerf < appState.turnGraceUntilPerf) {
+    timerWrap?.classList.add('hidden');
+    warnOverlay?.classList.add('hidden');
+    return;
+  }
+
+  const remainingMs = Math.max(0, appState.turnDeadlinePerf - nowPerf);
+  const secsLeft = Math.ceil(remainingMs / 1000);
+  const pct = Math.max(0, Math.min(100, (remainingMs / Math.max(1000, appState.turnDurationMs)) * 100));
+  const isUrgent = secsLeft <= 3 && secsLeft >= 1;
+  const isMyTurnTimer = appState.turnActorId === appState.playerId && !state.myAutoPlay;
+
+  if (isMyTurnTimer && remainingMs > 0) {
+    timerWrap?.classList.remove('hidden');
+    timerWrap?.classList.toggle('urgent', isUrgent);
+    if (timerFill) timerFill.style.width = `${pct.toFixed(1)}%`;
+    if (timerText) timerText.textContent = `${secsLeft}s`;
+
+    if (isUrgent) {
+      warnOverlay?.classList.remove('hidden');
+      if (appState.lastWarnSecond !== secsLeft) {
+        appState.lastWarnSecond = secsLeft;
+        if (warnNum) {
+          warnNum.textContent = String(secsLeft);
+          warnNum.classList.remove('pop-tick');
+          void warnNum.offsetWidth;
+          warnNum.classList.add('pop-tick');
+        }
+        soundFX.playCountdownTick(secsLeft);
+      }
+    } else {
+      warnOverlay?.classList.add('hidden');
+    }
+  } else {
+    timerWrap?.classList.add('hidden');
+    warnOverlay?.classList.add('hidden');
+
+    // Show subtle countdown badge on active human opponent's seat
+    if (appState.turnActorId && remainingMs > 0) {
+      const oppChip = document.querySelector(
+        `.opp-timer-chip[data-timer-for="${CSS.escape(appState.turnActorId)}"]`
+      );
+      if (oppChip) {
+        oppChip.textContent = `⏱ ${secsLeft}s`;
+        oppChip.classList.remove('hidden');
+        oppChip.classList.toggle('urgent', isUrgent);
+      }
+    }
+  }
+}
+
+setInterval(updateTurnTimerDisplay, 100);
 
 initEventListeners();
 detectInviteLink();

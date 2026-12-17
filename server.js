@@ -34,8 +34,8 @@ const MIME_TYPES = {
   '.webp': 'image/webp',
 };
 
-export function createUnoServer() {
-  const roomManager = new RoomManager();
+export function createUnoServer(options = {}) {
+  const roomManager = new RoomManager(options);
 
   const server = http.createServer(async (req, res) => {
     try {

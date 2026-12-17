@@ -281,6 +281,18 @@
       <!-- Opponents Ring (dynamically positions 1–7 opponents around the horizontal oval!) -->
       <div id="opponents-ring" class="opponents-ring" data-opponents="1"></div>
 
+      <!-- 3-2-1 Turn Timeout Warning Overlay (shown on your turn at 3s, 2s, 1s left) -->
+      <div id="turn-countdown-overlay" class="turn-countdown-overlay hidden" aria-live="assertive">
+        <span class="countdown-warn-label">⚠️ AUTO-PLAY IN</span>
+        <span id="turn-countdown-num" class="countdown-warn-num">3</span>
+      </div>
+
+      <!-- AFK Auto-Play Active Banner (1-tap Resume Manual Control) -->
+      <div id="autoplay-banner" class="autoplay-banner hidden" role="status">
+        <span>🤖 Auto-Play is playing for you</span>
+        <button id="btn-resume-manual" class="btn btn-primary btn-xs" type="button">👋 Resume Control</button>
+      </div>
+
       <!-- Center Table Play Pit (Wide Horizontal Oval Orbit + Side-by-Side Piles) -->
       <div class="center-pit">
         <!-- Wide Horizontal Orbital Direction Track -->
@@ -357,6 +369,14 @@
         </div>
 
         <div id="turn-banner" class="turn-banner">Waiting for match...</div>
+
+        <!-- Live 10-Second Turn Countdown Progress Bar -->
+        <div id="turn-timer-wrap" class="turn-timer-wrap hidden">
+          <div class="turn-timer-track">
+            <div id="turn-timer-fill" class="turn-timer-fill"></div>
+          </div>
+          <span id="turn-timer-text" class="turn-timer-text">10s</span>
+        </div>
 
         <div class="dock-mini-row">
           <button id="btn-sort-hand" class="btn btn-soft btn-xs" type="button" title="Sort your hand by color & value">
