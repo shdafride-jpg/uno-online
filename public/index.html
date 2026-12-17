@@ -2,10 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content" />
   <meta name="theme-color" content="#061311" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
   <title>UNO Online — Play With Friends</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -13,6 +16,24 @@
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
+  <!-- Mobile Portrait Gate: 1-Tap True OS Horizontal Lock (makes BOTH Screen & Keyboard Horizontal!) -->
+  <div id="mobile-landscape-gate" class="mobile-landscape-gate hidden" role="dialog" aria-modal="true" aria-label="Switch to Horizontal Mode">
+    <div class="landscape-gate-card glass-panel">
+      <div class="phone-rotate-icon" aria-hidden="true">📱</div>
+      <h2>Play UNO Horizontally</h2>
+      <p class="muted-text">
+        Switch to <strong>Horizontal Mode</strong> so the full game table <strong>and your keyboard</strong> both open horizontally!
+      </p>
+      <button id="btn-enter-os-landscape" class="btn btn-primary btn-xl btn-glow full-width" type="button">
+        🔄 Enter Horizontal Mode
+      </button>
+      <p class="gate-hint-sub">Or simply rotate your phone sideways — it switches automatically!</p>
+      <button id="btn-use-css-landscape" class="btn btn-ghost btn-sm" type="button">
+        Continue without rotating phone
+      </button>
+    </div>
+  </div>
+
   <div id="app-stage" class="app-stage">
   <!-- Full-screen celebratory confetti & fireworks canvas -->
   <canvas id="confetti-canvas" class="confetti-canvas" aria-hidden="true"></canvas>
@@ -29,6 +50,9 @@
   <main id="screen-home" class="screen screen-home active">
     <div class="home-bg-glow"></div>
     <div class="home-card home-card-horizontal glass-panel">
+      <button id="btn-home-back" class="btn btn-soft btn-xs home-back-btn hidden" type="button" title="Back to Main Screen">
+        ← Back
+      </button>
       <button id="btn-home-sfx" class="btn btn-soft btn-xs home-sfx-toggle" type="button" title="Turn Game Sound Effects On or Off">
         🔊 SFX: ON
       </button>
@@ -127,6 +151,7 @@
     <div class="lobby-shell">
       <header class="lobby-header glass-panel">
         <div class="lobby-brand">
+          <button id="btn-lobby-back" class="btn btn-soft btn-sm" type="button" title="Back to Home">← Back</button>
           <span class="logo-pill">UNO</span>
           <div>
             <h2>Game Lobby</h2>
@@ -140,7 +165,7 @@
           <button id="btn-lobby-mic" class="btn btn-icon hidden" type="button" title="Mute / Unmute Mic">🎤</button>
           <button id="btn-lobby-edit-profile" class="btn btn-soft btn-sm" type="button">✏️ Change My Name</button>
           <button id="btn-lobby-sound" class="btn btn-soft btn-sm btn-sfx-toggle" type="button" title="Turn Sound Effects On or Off">🔊 SFX: ON</button>
-          <button id="btn-lobby-leave" class="btn btn-danger-soft btn-sm" type="button">Leave</button>
+          <button id="btn-lobby-leave" class="btn btn-danger-soft btn-sm" type="button">🚪 Exit</button>
         </div>
       </header>
 
@@ -236,6 +261,9 @@
     <!-- Top Compact HUD -->
     <header class="game-hud">
       <div class="hud-left">
+        <button id="btn-hud-back" class="hud-btn hud-btn-back" type="button" title="Back to Lobby or Exit">
+          ← <span class="hud-btn-label">Back</span>
+        </button>
         <span class="logo-pill logo-pill-sm">UNO</span>
         <button id="btn-hud-copy-link" class="hud-chip" type="button" title="Copy Room Invite Link">
           🔗 <span id="hud-room-code">------</span>
@@ -270,7 +298,9 @@
         <button id="btn-hud-chat" class="hud-btn" type="button" title="Room Chat">
           💬 <span id="chat-unread-badge" class="unread-badge hidden">0</span>
         </button>
-        <button id="btn-hud-leave" class="hud-btn hud-btn-danger" type="button" title="Leave Match">✕</button>
+        <button id="btn-hud-leave" class="hud-btn hud-btn-danger" type="button" title="Exit Match">
+          🚪 <span class="hud-btn-label">Exit</span>
+        </button>
       </div>
     </header>
 
@@ -482,9 +512,14 @@
           <button id="btn-victory-rematch" type="button" class="btn btn-primary btn-xl btn-glow hidden">
             🎴 Shuffle &amp; Play Next Round!
           </button>
-          <button id="btn-victory-lobby" type="button" class="btn btn-secondary hidden">
-            Back to Lobby
-          </button>
+          <div class="victory-nav-row">
+            <button id="btn-victory-lobby" type="button" class="btn btn-secondary btn-sm hidden">
+              ← Back to Lobby
+            </button>
+            <button id="btn-victory-exit" type="button" class="btn btn-danger-soft btn-sm">
+              🚪 Exit to Home
+            </button>
+          </div>
           <div id="victory-guest-wait" class="waiting-banner hidden">
             <span class="pulse-dot"></span> Waiting for host to start the next round...
           </div>
@@ -504,11 +539,33 @@
     </div>
   </div>
 
+  <!-- Custom Exit / Back Confirmation Modal (keeps Mobile Horizontal Fullscreen intact!) -->
+  <div id="modal-exit" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Exit or Go Back">
+    <div class="modal-box glass-panel">
+      <div class="modal-head-row">
+        <h3>🚪 Leave Game?</h3>
+        <button id="btn-close-exit" type="button" class="btn-close-x">✕</button>
+      </div>
+      <p id="exit-modal-desc" class="muted-text">Choose where you want to go:</p>
+      <div class="exit-modal-actions">
+        <button id="btn-exit-to-lobby" type="button" class="btn btn-secondary full-width hidden">
+          ← Back to Lobby (Keep All Players)
+        </button>
+        <button id="btn-exit-to-home" type="button" class="btn btn-danger-soft full-width">
+          🚪 Exit Match to Home
+        </button>
+        <button id="btn-cancel-exit" type="button" class="btn btn-soft full-width">
+          Cancel — Keep Playing
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Slide-out Room Chat Drawer -->
   <aside id="chat-drawer" class="chat-drawer hidden" aria-label="Room Chat">
     <div class="chat-header">
+      <button id="btn-close-chat" type="button" class="btn btn-soft btn-xs">← Back</button>
       <h4>💬 Room Chat</h4>
-      <button id="btn-close-chat" type="button" class="btn-close-x">✕</button>
     </div>
     <div id="chat-messages" class="chat-messages"></div>
     <form id="chat-form" class="chat-form">

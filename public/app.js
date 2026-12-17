@@ -137,23 +137,56 @@ function viewportToStage(clientX, clientY) {
   };
 }
 
+let userChoseCssLandscapeFallback = false;
+
 function syncMobileLandscapeMode(force = false) {
   const activeTag = document.activeElement?.tagName;
   if (!force && (activeTag === 'INPUT' || activeTag === 'TEXTAREA')) {
     // Prevent mobile on-screen keyboard resize from flipping horizontal mode while typing
     return;
   }
+
   const isTouchDevice =
     window.matchMedia('(pointer: coarse)').matches ||
     ('ontouchstart' in window && navigator.maxTouchPoints > 0);
   const isPortrait = window.innerHeight > window.innerWidth;
   const isPhoneWidth = window.innerWidth <= 520;
   const isMobileOrTablet = Math.min(window.innerWidth, window.innerHeight) <= 900;
-  const shouldAutoLandscape = isPortrait && (isPhoneWidth || (isTouchDevice && isMobileOrTablet));
-  document.body.classList.toggle('mobile-auto-landscape', shouldAutoLandscape);
+  const isPortraitMobile = isPortrait && (isPhoneWidth || (isTouchDevice && isMobileOrTablet));
+
+  const gate = $('mobile-landscape-gate');
+
+  if (!isPortraitMobile) {
+    // Phone is natively horizontal (or PC widescreen) -> true OS landscape with horizontal keyboard!
+    userChoseCssLandscapeFallback = false;
+    gate?.classList.add('hidden');
+    document.body.classList.remove('mobile-auto-landscape');
+  } else if (userChoseCssLandscapeFallback) {
+    // User explicitly chose fallback without physically rotating
+    gate?.classList.add('hidden');
+    document.body.classList.add('mobile-auto-landscape');
+  } else if (isTouchDevice) {
+    // Portrait touch phone: show 1-tap True OS Horizontal Lock gate (so OS + keyboard BOTH become horizontal!)
+    gate?.classList.remove('hidden');
+    document.body.classList.add('mobile-auto-landscape');
+  } else {
+    // Narrow non-touch preview (e.g. mobile width test) -> direct auto-landscape
+    gate?.classList.add('hidden');
+    document.body.classList.add('mobile-auto-landscape');
+  }
+
   if (typeof celebration !== 'undefined') {
     celebration.resize();
   }
+}
+
+function syncMobileKeyboardState() {
+  if (!window.visualViewport) return;
+  const vv = window.visualViewport;
+  const activeTag = document.activeElement?.tagName;
+  const isTyping = activeTag === 'INPUT' || activeTag === 'TEXTAREA';
+  const heightShrunk = vv.height < window.innerHeight * 0.75 || vv.height < 280;
+  document.body.classList.toggle('kb-open', isTyping && heightShrunk);
 }
 
 // =========================================================================
@@ -701,6 +734,7 @@ function resetToHome() {
   $('modal-victory').classList.add('hidden');
   $('modal-wild').classList.add('hidden');
   $('modal-swap').classList.add('hidden');
+  $('modal-exit')?.classList.add('hidden');
   $('chat-drawer').classList.add('hidden');
   appState.chatOpen = false;
   syncUrlWithRoom(null);
@@ -2079,6 +2113,7 @@ async function detectInviteLink() {
   if (!code) return;
 
   appState.inviteRoomCode = code;
+  $('btn-home-back')?.classList.remove('hidden');
   $('invite-banner').classList.remove('hidden');
   $('home-invite-actions').classList.remove('hidden');
   $('home-default-actions').classList.add('hidden');
@@ -2149,13 +2184,17 @@ function initEventListeners() {
     });
   });
 
-  $('btn-switch-to-create').addEventListener('click', () => {
+  const switchBackToMainHome = () => {
+    soundFX.playClick();
     appState.inviteRoomCode = null;
+    $('btn-home-back')?.classList.add('hidden');
     $('invite-banner').classList.add('hidden');
     $('home-invite-actions').classList.add('hidden');
     $('home-default-actions').classList.remove('hidden');
     syncUrlWithRoom(null);
-  });
+  };
+  $('btn-switch-to-create').addEventListener('click', switchBackToMainHome);
+  $('btn-home-back')?.addEventListener('click', switchBackToMainHome);
 
   $('btn-join-code').addEventListener('click', () => {
     const code = $('input-room-code').value.trim().toUpperCase();
@@ -2201,16 +2240,46 @@ function initEventListeners() {
     sendWS({ type: 'start_game' });
   });
 
-  $('btn-lobby-leave').addEventListener('click', () => {
+  const leaveToHomeNow = () => {
+    soundFX.playClick();
     sendWS({ type: 'leave_room' });
     resetToHome();
-  });
+  };
 
-  $('btn-hud-leave').addEventListener('click', () => {
-    if (confirm('Leave the current UNO match?')) {
-      sendWS({ type: 'leave_room' });
-      resetToHome();
+  $('btn-lobby-back')?.addEventListener('click', leaveToHomeNow);
+  $('btn-lobby-leave').addEventListener('click', leaveToHomeNow);
+  $('btn-victory-exit')?.addEventListener('click', leaveToHomeNow);
+
+  // Custom Exit / Back modal during active gameplay (never breaks mobile fullscreen!)
+  const openExitModal = (preferBack = false) => {
+    soundFX.playClick();
+    const isHost = appState.game && appState.game.hostId === appState.playerId;
+    const toLobbyBtn = $('btn-exit-to-lobby');
+    if (toLobbyBtn) toLobbyBtn.classList.toggle('hidden', !isHost);
+    const desc = $('exit-modal-desc');
+    if (desc) {
+      desc.textContent = isHost
+        ? preferBack
+          ? 'Return all players to the Lobby, or exit to Home?'
+          : 'You are the Host — go back to the Lobby or exit the match?'
+        : 'Leave this UNO match and return to the Home screen?';
     }
+    $('modal-exit')?.classList.remove('hidden');
+  };
+  const closeExitModal = () => $('modal-exit')?.classList.add('hidden');
+
+  $('btn-hud-back')?.addEventListener('click', () => openExitModal(true));
+  $('btn-hud-leave').addEventListener('click', () => openExitModal(false));
+  $('btn-close-exit')?.addEventListener('click', closeExitModal);
+  $('btn-cancel-exit')?.addEventListener('click', closeExitModal);
+  $('btn-exit-to-lobby')?.addEventListener('click', () => {
+    soundFX.playClick();
+    closeExitModal();
+    sendWS({ type: 'return_lobby' });
+  });
+  $('btn-exit-to-home')?.addEventListener('click', () => {
+    closeExitModal();
+    leaveToHomeNow();
   });
 
   // Rules toggles
@@ -2297,25 +2366,71 @@ function initEventListeners() {
     holdTalkBtn.addEventListener('pointerleave', endTalk);
   }
 
-  // Fullscreen & Mobile Horizontal Landscape Lock
-  async function enterHorizontalFullscreen() {
+  // Fullscreen & True OS Mobile Horizontal Landscape Lock (makes screen + OS keyboard horizontal!)
+  async function enterHorizontalFullscreen(fromGate = false) {
+    let lockedNativeLandscape = false;
     try {
       if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
         await document.documentElement.requestFullscreen();
-      } else if (document.fullscreenElement && document.exitFullscreen) {
+      } else if (!fromGate && document.fullscreenElement && document.exitFullscreen) {
         await document.exitFullscreen();
-        syncMobileLandscapeMode();
+        syncMobileLandscapeMode(true);
         return;
       }
       if (screen.orientation && screen.orientation.lock) {
-        await screen.orientation.lock('landscape').catch(() => {});
+        await screen.orientation.lock('landscape');
+        lockedNativeLandscape = true;
       }
-      syncMobileLandscapeMode();
-    } catch {
-      showToast('Game is already running in horizontal mode!', 'info', 2200);
+    } catch {}
+
+    if (fromGate) {
+      if (lockedNativeLandscape) {
+        $('mobile-landscape-gate')?.classList.add('hidden');
+        document.body.classList.remove('mobile-auto-landscape');
+        showToast('📱 True Horizontal Mode ON — screen & keyboard are horizontal!', 'success', 2600);
+      } else {
+        // iOS Safari or browser without JS orientation.lock -> keep CSS horizontal + explain phone tilt for horizontal keyboard
+        userChoseCssLandscapeFallback = true;
+        syncMobileLandscapeMode(true);
+        showToast('💡 Tilt your phone sideways anytime so your keyboard also opens horizontally!', 'info', 3400);
+      }
+    } else {
+      syncMobileLandscapeMode(true);
     }
   }
-  $('btn-hud-fullscreen')?.addEventListener('click', enterHorizontalFullscreen);
+  $('btn-hud-fullscreen')?.addEventListener('click', () => enterHorizontalFullscreen(false));
+  $('btn-enter-os-landscape')?.addEventListener('click', () => {
+    soundFX.ensureContext();
+    soundFX.playClick();
+    enterHorizontalFullscreen(true);
+  });
+  $('btn-use-css-landscape')?.addEventListener('click', () => {
+    soundFX.ensureContext();
+    soundFX.playClick();
+    userChoseCssLandscapeFallback = true;
+    syncMobileLandscapeMode(true);
+  });
+
+  // Keep focused mobile text inputs cleanly visible above the horizontal keyboard
+  document.addEventListener('focusin', (e) => {
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) {
+      setTimeout(() => {
+        syncMobileKeyboardState();
+        try {
+          e.target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } catch {}
+      }, 220);
+    }
+  });
+  document.addEventListener('focusout', () => {
+    setTimeout(() => {
+      document.body.classList.remove('kb-open');
+      syncMobileLandscapeMode(true);
+    }, 150);
+  });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', syncMobileKeyboardState);
+  }
 
   syncMobileLandscapeMode(true);
   window.addEventListener('resize', () => syncMobileLandscapeMode(false));

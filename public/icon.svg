@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bg" cx="35%" cy="30%" r="75%">
+      <stop offset="0%" stop-color="#174d41"/>
+      <stop offset="100%" stop-color="#061311"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="110" fill="url(#bg)"/>
+  <g transform="rotate(-18 256 256)">
+    <rect x="116" y="76" width="280" height="360" rx="34" fill="#ffffff"/>
+    <rect x="134" y="94" width="244" height="324" rx="22" fill="#e52521"/>
+    <ellipse cx="256" cy="256" rx="108" ry="145" fill="#ffd426" transform="rotate(-18 256 256)"/>
+    <ellipse cx="256" cy="256" rx="92" ry="128" fill="#171920" transform="rotate(-18 256 256)"/>
+  </g>
+  <text x="256" y="284" text-anchor="middle" font-family="Arial Black, sans-serif" font-size="112" font-weight="900" fill="#ffd426" stroke="#160908" stroke-width="10" transform="rotate(-16 256 256)">UNO</text>
+</svg>

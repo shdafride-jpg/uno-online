@@ -3512,3 +3512,326 @@ body.mobile-auto-landscape .autoplay-banner {
   padding: 4px 10px 4px 12px;
   font-size: 0.74rem;
 }
+
+/* =========================================================================
+   MOBILE LANDSCAPE GATE (TRUE OS HORIZONTAL MODE + HORIZONTAL KEYBOARD)
+   ========================================================================= */
+.mobile-landscape-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: radial-gradient(ellipse at center, rgba(12, 46, 39, 0.96), rgba(4, 13, 11, 0.98));
+  backdrop-filter: blur(12px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.landscape-gate-card {
+  width: min(92vw, 360px);
+  padding: 26px 22px 20px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  border-color: rgba(255, 212, 38, 0.45);
+}
+
+.landscape-gate-card h2 {
+  margin: 0;
+  font-family: 'Fredoka', sans-serif;
+  font-size: 1.55rem;
+}
+
+.phone-rotate-icon {
+  font-size: 3rem;
+  animation: tiltPhone 1.8s ease-in-out infinite;
+  filter: drop-shadow(0 8px 18px rgba(255, 212, 38, 0.35));
+}
+
+@keyframes tiltPhone {
+  0%, 15% { transform: rotate(0deg); }
+  45%, 70% { transform: rotate(-90deg); }
+  100% { transform: rotate(0deg); }
+}
+
+.gate-hint-sub {
+  margin: 0;
+  font-size: 0.78rem;
+  color: #a4c9c2;
+}
+
+/* =========================================================================
+   FULL NATIVE MOBILE HORIZONTAL OPTIMIZATION (e.g. 667x375, 844x390, 915x412)
+   ========================================================================= */
+@media (max-height: 540px) and (orientation: landscape) {
+  .screen-home {
+    padding: 8px 14px;
+    align-items: center;
+  }
+
+  .home-card {
+    width: min(96%, 800px);
+    padding: 12px 16px;
+  }
+
+  .home-card-horizontal {
+    grid-template-columns: 1.05fr 1fr;
+    gap: 16px;
+  }
+
+  .hero-card-fan {
+    height: 46px;
+    margin-bottom: 4px;
+  }
+
+  .mini-hero-card {
+    width: 30px;
+    height: 44px;
+    font-size: 0.9rem;
+  }
+
+  .brand-hero {
+    margin-bottom: 8px;
+  }
+
+  .brand-title {
+    font-size: 1.5rem;
+  }
+
+  .brand-subtitle,
+  .home-features-strip {
+    font-size: 0.72rem;
+    margin-top: 6px;
+    padding-top: 6px;
+  }
+
+  .home-col-right .profile-setup-box {
+    padding: 10px 12px;
+  }
+
+  .avatar-option {
+    height: 30px;
+    font-size: 1rem;
+  }
+
+  .btn-xl {
+    padding: 9px 14px;
+    font-size: 0.9rem;
+  }
+
+  .text-input {
+    padding: 8px 11px;
+    font-size: 0.9rem;
+  }
+
+  /* Compact Horizontal Lobby on Landscape Phones */
+  .screen-lobby {
+    padding: 8px 12px 14px;
+  }
+
+  .lobby-shell {
+    gap: 8px;
+  }
+
+  .lobby-header,
+  .share-link-card {
+    padding: 8px 12px;
+  }
+
+  .lobby-brand h2 {
+    font-size: 1.05rem;
+  }
+
+  .lobby-brand .muted-text {
+    display: none;
+  }
+
+  .room-code-big {
+    font-size: 1.25rem;
+  }
+
+  .lobby-grid {
+    grid-template-columns: 1.2fr 1fr;
+    gap: 10px;
+  }
+
+  .lobby-players-panel,
+  .lobby-rules-panel {
+    padding: 10px 12px;
+  }
+
+  .seats-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6px;
+  }
+
+  .seat-card {
+    padding: 6px 8px;
+  }
+
+  .seat-card.seat-empty {
+    min-height: 44px;
+    font-size: 0.72rem;
+  }
+
+  .seat-avatar {
+    width: 32px;
+    height: 32px;
+    font-size: 1.1rem;
+  }
+
+  .rule-toggle-row,
+  .rule-select-row {
+    padding: 6px 8px;
+  }
+
+  .rule-desc {
+    display: none;
+  }
+
+  /* Compact Horizontal Game Table on Landscape Phones */
+  .table-felt-stadium {
+    inset: 4px 2%;
+    border-width: 3px;
+  }
+
+  .pile-slot {
+    gap: 5px;
+  }
+
+  .pile-caption {
+    font-size: 0.68rem;
+    padding: 2px 8px;
+  }
+
+  .opponent-seat {
+    min-width: 96px;
+    max-width: 134px;
+    padding: 3px 7px;
+    gap: 5px;
+    border-radius: 11px;
+  }
+
+  .opp-avatar-wrap {
+    width: 24px;
+    height: 24px;
+    font-size: 0.88rem;
+  }
+
+  .opp-name {
+    font-size: 0.74rem;
+  }
+
+  .opp-card-fan {
+    display: inline-flex;
+    height: 15px;
+  }
+
+  .opp-mini-back {
+    width: 10px;
+    height: 15px;
+  }
+
+  .turn-countdown-overlay {
+    top: 6px;
+    padding: 4px 12px;
+  }
+
+  .countdown-warn-num {
+    font-size: 1.35rem;
+  }
+
+  .autoplay-banner {
+    bottom: 4px;
+    padding: 4px 10px 4px 12px;
+    font-size: 0.74rem;
+  }
+
+  .victory-modal {
+    width: min(94%, 740px);
+    max-height: 92%;
+    padding: 12px 16px;
+  }
+
+  .victory-modal-horizontal {
+    grid-template-columns: 0.9fr 1.1fr;
+    gap: 14px;
+  }
+
+  .wild-wheel {
+    width: 168px;
+    height: 168px;
+    margin: 8px auto 6px;
+  }
+
+  .modal-box,
+  .wild-modal-card {
+    max-height: 92%;
+    overflow-y: auto;
+    padding: 14px 16px;
+  }
+}
+
+/* =========================================================================
+   HORIZONTAL KEYBOARD OPEN MODE (keeps focused input & CTA cleanly visible!)
+   ========================================================================= */
+body.kb-open .screen-home {
+  align-items: flex-start;
+  padding: 6px 10px;
+}
+
+body.kb-open .brand-hero,
+body.kb-open .home-features-strip,
+body.kb-open .home-col-right .avatar-label,
+body.kb-open .home-col-right .avatar-grid {
+  display: none;
+}
+
+body.kb-open .home-card {
+  padding: 10px 14px;
+}
+
+body.kb-open .modal-box .avatar-label,
+body.kb-open .modal-box .avatar-grid,
+body.kb-open .modal-box .device-id-row {
+  display: none;
+}
+
+body.kb-open .chat-header {
+  padding: 6px 12px;
+}
+
+body.kb-open .chat-drawer {
+  top: 0;
+}
+
+/* Back & Exit Navigation Styling */
+.home-back-btn {
+  position: absolute;
+  top: 14px;
+  left: 16px;
+  z-index: 5;
+  border-radius: 999px;
+}
+
+.hud-btn-back {
+  background: rgba(255, 255, 255, 0.11);
+}
+
+.victory-nav-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.exit-modal-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-top: 16px;
+}
