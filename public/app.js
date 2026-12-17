@@ -140,8 +140,9 @@ function syncMobileLandscapeMode(force = false) {
     window.matchMedia('(pointer: coarse)').matches ||
     ('ontouchstart' in window && navigator.maxTouchPoints > 0);
   const isPortrait = window.innerHeight > window.innerWidth;
+  const isPhoneWidth = window.innerWidth <= 520;
   const isMobileOrTablet = Math.min(window.innerWidth, window.innerHeight) <= 900;
-  const shouldAutoLandscape = isTouchDevice && isPortrait && isMobileOrTablet;
+  const shouldAutoLandscape = isPortrait && (isPhoneWidth || (isTouchDevice && isMobileOrTablet));
   document.body.classList.toggle('mobile-auto-landscape', shouldAutoLandscape);
   if (typeof celebration !== 'undefined') {
     celebration.resize();
