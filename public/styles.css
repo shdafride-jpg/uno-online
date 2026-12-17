@@ -2006,6 +2006,8 @@ input {
   justify-content: safe center;
   overflow-x: auto;
   overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x;
   padding: 28px 20px 6px 20px;
   min-height: 162px;
   scrollbar-width: thin;
@@ -2024,8 +2026,8 @@ input {
 }
 
 .my-hand .uno-card.dimmed {
-  filter: brightness(0.58) saturate(0.72);
-  transform: translateY(calc(var(--arc-y, 0px) + 8px)) rotate(var(--arc-rot, 0deg));
+  filter: brightness(0.74) saturate(0.84);
+  transform: translateY(calc(var(--arc-y, 0px) + 5px)) rotate(var(--arc-rot, 0deg));
 }
 
 .my-hand .uno-card.playable {
@@ -3834,4 +3836,210 @@ body.kb-open .chat-drawer {
   flex-direction: column;
   gap: 9px;
   margin-top: 16px;
+}
+
+/* =========================================================================
+   MOBILE ENHANCED CARD VISIBILITY & FULL-WIDTH HAND SPACE
+   (Applies to BOTH native landscape phones AND auto-horizontal mobile!)
+   ========================================================================= */
+@media (max-height: 540px), (max-width: 920px) {
+  .game-hud {
+    height: 36px;
+    padding: 0 8px;
+  }
+
+  /* Compact center piles so top opponent never overlaps, while hand cards stay BIG! */
+  .draw-pile-btn,
+  .discard-pile,
+  .draw-pile-top .uno-card,
+  .discard-pile .uno-card {
+    width: 50px;
+    height: 75px;
+    border-radius: 8px;
+    padding: 3px;
+  }
+
+  .draw-pile-top .uno-back-wordmark {
+    font-size: 0.92rem;
+  }
+
+  .discard-pile .uno-num {
+    font-size: 1.65rem;
+  }
+
+  .discard-pile .uno-corner {
+    font-size: 0.6rem;
+  }
+
+  .discard-halo {
+    top: -6px;
+    left: -6px;
+    width: 62px;
+    height: 87px;
+    border-radius: 13px;
+    border-width: 2.5px;
+  }
+
+  .center-pit {
+    margin-top: 18px;
+  }
+
+  /* Full-Width Bottom Hand Dock: ultra-slim status bar on top + HUGE wide card strip below! */
+  .player-dock-horizontal {
+    grid-template-columns: 1fr auto !important;
+    grid-template-rows: auto 1fr !important;
+    gap: 3px 8px !important;
+    padding: 4px max(10px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)) !important;
+  }
+
+  .dock-left-wing {
+    grid-column: 1 / -1 !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+  }
+
+  .my-seat-pill {
+    display: none !important;
+  }
+
+  .turn-banner {
+    padding: 2px 10px;
+    font-size: 0.72rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 64%;
+  }
+
+  .turn-timer-wrap {
+    min-width: 90px;
+    max-width: 140px;
+    flex: 0 1 120px;
+  }
+
+  .dock-mini-row {
+    margin-left: auto;
+  }
+
+  .hand-stage {
+    min-height: 120px !important;
+    align-items: flex-end !important;
+  }
+
+  .my-hand {
+    min-height: 122px !important;
+    padding: 14px 12px 6px 12px !important;
+    align-items: flex-end !important;
+  }
+
+  /* BIG, BOLD, SUPER-READABLE HAND CARDS ON MOBILE! */
+  .my-hand .uno-card {
+    width: 72px !important;
+    height: 108px !important;
+    border-radius: 11px !important;
+    padding: 4px !important;
+  }
+
+  .my-hand .uno-num {
+    font-size: 2.35rem !important;
+  }
+
+  .my-hand .uno-corner {
+    font-size: 0.86rem !important;
+    top: 4px;
+    left: 5px;
+  }
+
+  .my-hand .uno-corner-br {
+    top: auto;
+    left: auto;
+    bottom: 4px;
+    right: 5px;
+  }
+
+  .my-hand .uno-card.playable {
+    transform: translateY(-9px) !important;
+    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.55), 0 0 0 3px #ffe259 !important;
+  }
+
+  .dock-right-wing {
+    min-width: 64px !important;
+    gap: 5px !important;
+    align-self: center;
+  }
+
+  .btn-uno-shout {
+    width: 58px !important;
+    height: 58px !important;
+    font-size: 0.9rem !important;
+  }
+}
+
+body.mobile-auto-landscape .draw-pile-btn,
+body.mobile-auto-landscape .discard-pile,
+body.mobile-auto-landscape .draw-pile-top .uno-card,
+body.mobile-auto-landscape .discard-pile .uno-card {
+  width: 50px;
+  height: 75px;
+  border-radius: 8px;
+  padding: 3px;
+}
+
+body.mobile-auto-landscape .discard-halo {
+  top: -6px;
+  left: -6px;
+  width: 62px;
+  height: 87px;
+  border-radius: 13px;
+}
+
+body.mobile-auto-landscape .player-dock-horizontal {
+  grid-template-columns: 1fr auto !important;
+  grid-template-rows: auto 1fr !important;
+  gap: 3px 8px !important;
+  padding: 4px 10px 6px !important;
+}
+
+body.mobile-auto-landscape .dock-left-wing {
+  grid-column: 1 / -1 !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+}
+
+body.mobile-auto-landscape .my-seat-pill {
+  display: none !important;
+}
+
+body.mobile-auto-landscape .hand-stage {
+  min-height: 118px !important;
+}
+
+body.mobile-auto-landscape .my-hand {
+  min-height: 120px !important;
+  padding: 14px 12px 6px 12px !important;
+}
+
+body.mobile-auto-landscape .my-hand .uno-card {
+  width: 72px !important;
+  height: 108px !important;
+  border-radius: 11px !important;
+  padding: 4px !important;
+}
+
+body.mobile-auto-landscape .my-hand .uno-num {
+  font-size: 2.35rem !important;
+}
+
+body.mobile-auto-landscape .my-hand .uno-corner {
+  font-size: 0.86rem !important;
+}
+
+body.mobile-auto-landscape .btn-uno-shout {
+  width: 58px !important;
+  height: 58px !important;
+  font-size: 0.9rem !important;
 }

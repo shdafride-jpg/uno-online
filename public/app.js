@@ -1246,14 +1246,22 @@ function renderMyHand(state, isMyTurn) {
 
   const playableSet = new Set(state.playableCardIds || []);
   const count = cards.length;
+  const isCompactMobile =
+    isAutoLandscapeActive() || window.innerHeight <= 560 || window.innerWidth <= 920;
 
-  // Dynamic card overlap based on hand size so 2 to 24 cards fit comfortably!
-  let overlapPx = -16;
-  if (count > 16) overlapPx = -50;
-  else if (count > 12) overlapPx = -42;
-  else if (count > 8) overlapPx = -32;
-  else if (count > 5) overlapPx = -22;
-  else overlapPx = -10;
+  // Generous card spacing on mobile so every card's color & number stays 100% readable & tappable!
+  let overlapPx = -14;
+  if (isCompactMobile) {
+    if (count <= 7) overlapPx = 6;
+    else if (count <= 10) overlapPx = 2;
+    else overlapPx = -8;
+  } else {
+    if (count > 16) overlapPx = -42;
+    else if (count > 12) overlapPx = -34;
+    else if (count > 8) overlapPx = -24;
+    else if (count > 5) overlapPx = -14;
+    else overlapPx = 4;
+  }
 
   handEl.style.setProperty('--hand-overlap', `${overlapPx}px`);
 
@@ -1262,10 +1270,10 @@ function renderMyHand(state, isMyTurn) {
     const isPlayable = isMyTurn && !appState.isAnimatingDeal && playableSet.has(card.id);
     const cardEl = createCardElement(card, { asButton: true });
 
-    // Gentle tactile arc for realistic held hand look
+    // Flat upright cards on mobile for maximum readability; gentle tabletop arc on desktop
     const norm = count > 1 ? (idx - mid) / Math.max(mid, 1) : 0;
-    const rot = count <= 14 ? norm * Math.min(10, count * 1.1) : 0;
-    const arcY = count <= 14 ? Math.abs(norm) * Math.min(10, count * 1.1) : 0;
+    const rot = !isCompactMobile && count <= 14 ? norm * Math.min(9, count * 1.0) : 0;
+    const arcY = !isCompactMobile && count <= 14 ? Math.abs(norm) * Math.min(9, count * 1.0) : 0;
 
     cardEl.style.setProperty('--arc-rot', `${rot.toFixed(2)}deg`);
     cardEl.style.setProperty('--arc-y', `${arcY.toFixed(1)}px`);
