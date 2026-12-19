@@ -1,25 +1,23 @@
-# 🎴 UNO Online — Play With 2–8 Friends via Shareable Link
+# 🎴 LastCard! Online — Free 2–8 Player Multiplayer Color Card Game
 
-A full-detail, real-time online multiplayer UNO card game with full tabletop animations (3D riffle shuffle, round-robin card dealing, curved card flight, Skip stamps, Reverse orbital ring, +2/+4 screen shake & stacking, Wild color surge, UNO shout & Catch penalty, and victory fireworks + revealed hand point tally).
+**Play Live Now (24/7 Free on Mobile & PC):** 👉 **https://uno-online-multiplayer.onrender.com**
 
-## Highlights
-- **2 to 8 Players Online via Link**: Create a private room and share `https://<your-url>/?room=XXXXXX`.
-- **Unique ID Per Device + Changeable Preferred Name**: Every new device (or tab) opening the link automatically gets a brand-new unique Player ID (`#XXXX`) and can choose or update their preferred name & avatar anytime (on join, in the lobby, or mid-game).
-- **Full Animations & Synthesized Sound FX**: 3D riffle shuffle, animated card dealing, 3D starter card flip, card flights, shockwaves, orbital direction arrows, emoji reactions, and full fireworks/confetti victory show.
-- **Official Rules + Customizable House Rules**: 108-card deck, 2-player Reverse=Skip, UNO call & Catch (+2), optional +2/+4 Stacking, Draw Until Playable, 7-0 Swap & Rotate, and Smart AI Bots.
+A full-detail, real-time horizontal multiplayer color card game playable directly in any mobile or desktop browser — no downloads, no sign-ups, and no in-game currency.
 
-## Quick Start
+## Features
+- **Instant Online Matchmaking & Public Room Search**: Click **Play Online Now (Auto Match)** to pair with players worldwide or search live public rooms.
+- **2 to 8 Friends via Private Invite Link**: Create a room and share `https://uno-online-multiplayer.onrender.com/?room=XXXXXX`. Every device gets a unique Player ID and can edit its preferred name & avatar anytime.
+- **Mobile & PC Cross-Play + Live Voice Chat**: Horizontal stadium layout on both phones and desktops, built-in firewall-proof voice chat (open mic & push-to-talk), and pause/resume.
+- **Fair 7-Pass Cryptographic Shuffle & Full Animations**: 3D riffle-bridge shuffle, round-robin dealing, Skip/Reverse/+2/+4 effects, shout **`LAST!`** & **`CATCH! +2`**, 15-second AFK auto-play timer, and victory fireworks.
+- **Rules & Guides**: [How to Play](https://uno-online-multiplayer.onrender.com/how-to-play.html) · [About](https://uno-online-multiplayer.onrender.com/about.html) · [Privacy Policy](https://uno-online-multiplayer.onrender.com/privacy.html)
 
-### Option A: Instant Public Online Link (Zero Accounts Needed)
-Double-click **`Play-UNO-Online.cmd`**!
-It starts the server and opens a free public `https://` online link so friends anywhere on phones or PCs can join immediately.
-
-### Option B: Run Locally
+## Run Locally
 ```bash
 npm install
 npm start
 ```
 Open `http://localhost:3000`.
 
-### Option C: Permanent 24/7 Free Online Link (Render / Railway / Fly.io)
-Push this folder to GitHub and deploy with the included `render.yaml` (free tier with WebSockets) or `Dockerfile` for a permanent 24/7 `https://` link.
+## Deployment & Ad Setup
+- Hosted 24/7 using `render.yaml` (`npm install` / `npm start`, WebSockets enabled).
+- See `AD-MONETIZATION-GUIDE.md` for zero-code Google AdSense / Google H5 Games Ads & CrazyGames SDK setup.

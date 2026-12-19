@@ -583,3 +583,47 @@ test('public room search, automatic quick_play matchmaking, and automatic match 
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test('SEO endpoints, structured data, and dynamic Google Search Console verification work cleanly', async () => {
+  const prevTag = process.env.GOOGLE_SITE_VERIFICATION;
+  const prevFile = process.env.GOOGLE_VERIFICATION_FILE;
+  process.env.GOOGLE_SITE_VERIFICATION = '<meta name="google-site-verification" content="testToken_123-XYZ" />';
+  process.env.GOOGLE_VERIFICATION_FILE = 'googleabcdef123456.html';
+
+  const { server } = createUnoServer();
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const baseHttp = `http://127.0.0.1:${port}`;
+
+  try {
+    const robotsRes = await fetch(`${baseHttp}/robots.txt`);
+    assert.equal(robotsRes.status, 200);
+    const robotsTxt = await robotsRes.text();
+    assert.match(robotsTxt, /Allow:\s*\//);
+    assert.match(robotsTxt, /Sitemap:\s*https?:\/\/.+\/sitemap\.xml/);
+
+    const sitemapRes = await fetch(`${baseHttp}/sitemap.xml`);
+    assert.equal(sitemapRes.status, 200);
+    const sitemapXml = await sitemapRes.text();
+    assert.match(sitemapXml, /how-to-play\.html/);
+    assert.match(sitemapXml, /<priority>1\.0<\/priority>/);
+
+    const homeRes = await fetch(`${baseHttp}/`);
+    assert.equal(homeRes.status, 200);
+    const homeHtml = await homeRes.text();
+    assert.match(homeHtml, /<meta name="google-site-verification" content="testToken_123-XYZ" \/>/);
+    assert.match(homeHtml, /"@type":\s*"VideoGame"/);
+    assert.match(homeHtml, /og:image/);
+    assert.match(homeHtml, /rel="canonical"/);
+
+    const verifyFileRes = await fetch(`${baseHttp}/googleabcdef123456.html`);
+    assert.equal(verifyFileRes.status, 200);
+    assert.equal(await verifyFileRes.text(), 'google-site-verification: googleabcdef123456.html');
+  } finally {
+    if (prevTag === undefined) delete process.env.GOOGLE_SITE_VERIFICATION;
+    else process.env.GOOGLE_SITE_VERIFICATION = prevTag;
+    if (prevFile === undefined) delete process.env.GOOGLE_VERIFICATION_FILE;
+    else process.env.GOOGLE_VERIFICATION_FILE = prevFile;
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

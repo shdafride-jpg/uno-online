@@ -33,6 +33,8 @@ const MIME_TYPES = {
   '.xml': 'application/xml; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
   '.ico': 'image/x-icon',
   '.webp': 'image/webp',
 };
@@ -112,18 +114,38 @@ export function createUnoServer(options = {}) {
 
       // Clean robots.txt for search engines & AdSense crawler
       if (pathname === '/robots.txt') {
+        const proto = String(req.headers['x-forwarded-proto'] || 'https').split(',')[0].trim();
+        const origin = `${proto}://${req.headers.host || 'uno-online-multiplayer.onrender.com'}`;
         res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-        res.end('User-agent: *\nAllow: /\n');
+        res.end(`User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`);
         return;
       }
 
-      // Clean sitemap.xml for SEO & AdSense site review
+      // Clean sitemap.xml for Google Search Console & SEO
       if (pathname === '/sitemap.xml') {
-        const proto = req.headers['x-forwarded-proto'] || 'https';
-        const origin = `${proto}://${req.headers.host || 'localhost:3000'}`;
-        const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${origin}/</loc></url>\n  <url><loc>${origin}/how-to-play.html</loc></url>\n  <url><loc>${origin}/about.html</loc></url>\n  <url><loc>${origin}/privacy.html</loc></url>\n</urlset>\n`;
+        const proto = String(req.headers['x-forwarded-proto'] || 'https').split(',')[0].trim();
+        const origin = `${proto}://${req.headers.host || 'uno-online-multiplayer.onrender.com'}`;
+        const lastmod = new Date().toISOString().slice(0, 10);
+        const xml = [
+          '<?xml version="1.0" encoding="UTF-8"?>',
+          '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+          `  <url><loc>${origin}/</loc><lastmod>${lastmod}</lastmod><changefreq>weekly</changefreq><priority>1.0</priority></url>`,
+          `  <url><loc>${origin}/how-to-play.html</loc><lastmod>${lastmod}</lastmod><changefreq>monthly</changefreq><priority>0.8</priority></url>`,
+          `  <url><loc>${origin}/about.html</loc><lastmod>${lastmod}</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>`,
+          `  <url><loc>${origin}/privacy.html</loc><lastmod>${lastmod}</lastmod><changefreq>monthly</changefreq><priority>0.4</priority></url>`,
+          '</urlset>',
+          '',
+        ].join('\n');
         res.writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8' });
         res.end(xml);
+        return;
+      }
+
+      // Dynamic Google Search Console HTML file verification (zero code changes via env var!)
+      const gscFileEnv = (process.env.GOOGLE_VERIFICATION_FILE || '').trim().replace(/^\/+/, '');
+      if (gscFileEnv && pathname === `/${gscFileEnv}` && /^google[a-zA-Z0-9_-]+\.html$/i.test(gscFileEnv)) {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(`google-site-verification: ${gscFileEnv}`);
         return;
       }
 
@@ -168,6 +190,28 @@ export function createUnoServer(options = {}) {
 
       const ext = path.extname(targetPath).toLowerCase();
       const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+
+      if (ext === '.html') {
+        let html = fileData.toString('utf8');
+        const rawGsc = (process.env.GOOGLE_SITE_VERIFICATION || '').trim();
+        let gscToken = '';
+        if (rawGsc) {
+          const match = rawGsc.match(/content=["']([^"']+)["']/i);
+          gscToken = (match ? match[1] : rawGsc).replace(/[^a-zA-Z0-9._-]/g, '');
+        }
+        const gscTag = gscToken
+          ? `<meta name="google-site-verification" content="${gscToken}" />`
+          : '';
+        html = html.replace('<!-- GOOGLE_SITE_VERIFICATION_TAG -->', gscTag);
+
+        const reqHost = String(req.headers.host || '').trim();
+        if (reqHost && !/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(reqHost)) {
+          const proto = String(req.headers['x-forwarded-proto'] || 'https').split(',')[0].trim();
+          html = html.replaceAll('https://uno-online-multiplayer.onrender.com', `${proto}://${reqHost}`);
+        }
+        fileData = Buffer.from(html, 'utf8');
+      }
+
       res.writeHead(200, {
         'Content-Type': contentType,
         'Cache-Control': 'no-cache',
