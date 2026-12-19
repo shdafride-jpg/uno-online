@@ -542,6 +542,33 @@ test('public room search, automatic quick_play matchmaking, and automatic match 
     );
     assert.equal(autoStarted.state.players.length, 2);
     assert.equal(autoStarted.state.status, 'playing');
+    assert.equal(autoStarted.state.turnDurationMs, 15000);
+
+    // 5. Pause freezes game turns & timers, blocks plays, keeps voice live, and Resume unfreezes!
+    pA.sendJson({ type: 'toggle_pause' });
+    const pausedState = await pA.waitFor((m) => m.type === 'state' && m.state.paused === true, 3000);
+    assert.equal(pausedState.state.pausedByName, 'Rina');
+
+    // Attempt draw while paused -> cleanly rejected
+    pA.sendJson({ type: 'draw_card' });
+    const pauseErr = await pA.waitFor((m) => m.type === 'error', 3000);
+    assert.match(pauseErr.message, /paused/i);
+
+    // Voice STILL works while paused!
+    pA.sendJson({ type: 'voice_join', muted: false });
+    await pA.waitFor((m) => m.type === 'voice_peers');
+    pA.sendJson({ type: 'voice_audio', data: Buffer.alloc(64, 0x66).toString('base64'), sr: 16000 });
+    const voiceDuringPause = await pB.waitFor((m) => m.type === 'voice_audio', 3000);
+    assert.equal(voiceDuringPause.sr, 16000);
+
+    // Resume game
+    pB.sendJson({ type: 'toggle_pause' });
+    const resumed = await pA.waitFor(
+      (m) => m.type === 'state' && m.state.status === 'playing' && m.state.paused === false && m.state.turnRemainingMs > 0,
+      3000
+    );
+    assert.equal(resumed.state.paused, false);
+    assert.ok(resumed.state.turnRemainingMs > 0);
   } finally {
     for (const ws of sockets) {
       try {

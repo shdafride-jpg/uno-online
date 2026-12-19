@@ -596,6 +596,8 @@ function applySpeakingDomState(playerId, isSpeaking) {
 
   if (playerId === appState.playerId) {
     $('my-seat-anchor')?.classList.toggle('is-speaking', isSpeaking);
+    $('btn-hud-voice')?.classList.toggle('voice-transmitting', isSpeaking);
+    $('btn-lobby-voice')?.classList.toggle('voice-transmitting', isSpeaking);
   }
   document
     .querySelectorAll(`[data-player-id="${CSS.escape(playerId)}"]`)
@@ -740,6 +742,7 @@ function resetToHome() {
   appState.wasMyAutoPlay = false;
   $('turn-countdown-overlay')?.classList.add('hidden');
   $('autoplay-banner')?.classList.add('hidden');
+  $('pause-overlay')?.classList.add('hidden');
   $('turn-timer-wrap')?.classList.add('hidden');
   $('modal-victory').classList.add('hidden');
   $('modal-wild').classList.add('hidden');
@@ -1073,7 +1076,23 @@ function renderGameTable(state) {
     stackBadge.classList.add('hidden');
   }
 
-  // Sync 10-second turn timer & AFK Auto-Play banner
+  // Sync 15-second turn timer (5..1 display), Pause overlay & AFK Auto-Play banner
+  const isPaused = Boolean(state.status === 'playing' && state.paused);
+  $('pause-overlay')?.classList.toggle('hidden', !isPaused);
+  const pauseBtn = $('btn-hud-pause');
+  if (pauseBtn) {
+    pauseBtn.classList.toggle('is-paused', isPaused);
+    pauseBtn.disabled = state.status !== 'playing';
+    pauseBtn.innerHTML = isPaused
+      ? '▶ <span class="hud-btn-label" id="hud-pause-label">Resume</span>'
+      : '⏸ <span class="hud-btn-label" id="hud-pause-label">Pause</span>';
+  }
+  if (isPaused && $('pause-by-text')) {
+    $('pause-by-text').textContent = state.pausedByName
+      ? `Paused by ${state.pausedByName} — timers frozen (Voice & Chat stay live!)`
+      : 'Match paused — timers frozen (Voice & Chat stay live!)';
+  }
+
   syncTurnTimerFromState(state);
 
   // Opponents Ring (ordered clockwise starting immediately after viewer!)
@@ -1176,7 +1195,8 @@ function renderDrawPile(state, isMyTurn) {
 
   const btn = $('draw-pile-btn');
   const callout = $('draw-action-callout');
-  const canDraw = isMyTurn && !state.drawnCardId && !state.pendingSwapPlayerId && !appState.isAnimatingDeal;
+  const canDraw =
+    isMyTurn && !state.paused && !state.drawnCardId && !state.pendingSwapPlayerId && !appState.isAnimatingDeal;
 
   btn.disabled = !canDraw;
   btn.classList.toggle('can-draw', canDraw && state.pendingDrawCount === 0);
@@ -1304,7 +1324,7 @@ function renderMyHand(state, isMyTurn) {
 
   const mid = (count - 1) / 2;
   cards.forEach((card, idx) => {
-    const isPlayable = isMyTurn && !appState.isAnimatingDeal && playableSet.has(card.id);
+    const isPlayable = isMyTurn && !state.paused && !appState.isAnimatingDeal && playableSet.has(card.id);
     const cardEl = createCardElement(card, { asButton: true });
 
     // Flat upright cards on mobile for maximum readability; gentle tabletop arc on desktop
@@ -1390,7 +1410,7 @@ function getSeatCenter(playerId) {
   return { x: w / 2, y: Math.min(110, h * 0.2) };
 }
 
-function spawnBanner(text, variant = '', duration = 1350) {
+function spawnBanner(text, variant = '', duration = 1750) {
   // Replace any active banner so rapid announcements never overlap visually
   fxLayer.querySelectorAll('.fx-banner').forEach((existing) => existing.remove());
   const b = document.createElement('div');
@@ -1672,12 +1692,12 @@ function runFullShuffleAndDealChoreography(state) {
             fromY: drawCenter.y,
             toX: dest.x + (Math.random() - 0.5) * 44,
             toY: dest.y,
-            duration: 290,
+            duration: 390,
             startScale: 0.78,
             endScale: isMe ? 0.96 : 0.62,
             startRot: -45,
             endRot: 180 + (Math.random() - 0.5) * 20,
-            arcLift: 34,
+            arcLift: 38,
             onDone: () => {
               if (isMe && appState.isAnimatingDeal) {
                 myDealtSoFar += Math.ceil(totalCardsPerPlayer / visualRounds);
@@ -1712,12 +1732,12 @@ function runFullShuffleAndDealChoreography(state) {
           fromY: freshDrawCenter.y,
           toX: discardCenter.x,
           toY: discardCenter.y,
-          duration: 520,
+          duration: 680,
           startScale: 0.96,
           endScale: 1.06,
           startRot: -8,
           endRot: 3,
-          arcLift: 70,
+          arcLift: 74,
           onDone: () => {
             appState.isAnimatingDeal = false;
             appState.dealRevealCount = 999;
@@ -1789,12 +1809,12 @@ function triggerActionAnimations(action, prevState, nextState) {
       fromY: actorCenter.y,
       toX: discardCenter.x,
       toY: discardCenter.y,
-      duration: 360,
+      duration: 560,
       startScale: action.actorId === appState.playerId ? 1.05 : 0.65,
       endScale: 1,
       startRot: action.actorId === appState.playerId ? -6 : -18,
       endRot: (Math.random() - 0.5) * 10,
-      arcLift: 58,
+      arcLift: 68,
       onDone: () => {
         spawnShockwave(discardCenter.x, discardCenter.y, COLOR_HEX[nextState.activeColor] || '#fff', 95);
       },
@@ -1954,14 +1974,14 @@ function animateMultiDrawFlight(drawCenter, targetPlayerId, count) {
         fromY: drawCenter.y,
         toX: dest.x + (i - visualCount / 2) * 14,
         toY: dest.y,
-        duration: 330,
+        duration: 480,
         startScale: 0.82,
         endScale: targetPlayerId === appState.playerId ? 0.94 : 0.65,
         startRot: -10,
         endRot: (i - 1) * 7,
-        arcLift: 40,
+        arcLift: 46,
       });
-    }, i * 75);
+    }, i * 115);
   }
 }
 
@@ -2587,6 +2607,13 @@ function initEventListeners() {
     showToast('👋 Back in manual control!', 'success', 2000);
   });
 
+  const handlePauseToggle = () => {
+    soundFX.playClick();
+    sendWS({ type: 'toggle_pause' });
+  };
+  $('btn-hud-pause')?.addEventListener('click', handlePauseToggle);
+  $('btn-resume-pause')?.addEventListener('click', handlePauseToggle);
+
   $('btn-sort-hand').addEventListener('click', () => {
     soundFX.playClick();
     appState.handSorted = !appState.handSorted;
@@ -2688,7 +2715,7 @@ function syncTurnTimerFromState(state) {
   }
   lastTimerStateRef = state;
 
-  if (!isPlaying || state.turnRemainingMs === null || state.turnRemainingMs === undefined) {
+  if (!isPlaying || state.paused || state.turnRemainingMs === null || state.turnRemainingMs === undefined) {
     appState.turnDeadlinePerf = 0;
     appState.turnGraceUntilPerf = 0;
     appState.turnActorId = null;
@@ -2697,7 +2724,7 @@ function syncTurnTimerFromState(state) {
     return;
   }
 
-  appState.turnDurationMs = state.turnDurationMs || 10000;
+  appState.turnDurationMs = state.turnDurationMs || 15000;
   appState.turnGraceUntilPerf = state.turnGraceMs > 0 ? nowPerf + state.turnGraceMs : 0;
   appState.turnDeadlinePerf = nowPerf + state.turnRemainingMs;
 
@@ -2722,6 +2749,7 @@ function updateTurnTimerDisplay() {
   if (
     !state ||
     state.status !== 'playing' ||
+    state.paused ||
     !appState.turnDeadlinePerf ||
     appState.isAnimatingDeal
   ) {
@@ -2739,44 +2767,41 @@ function updateTurnTimerDisplay() {
 
   const remainingMs = Math.max(0, appState.turnDeadlinePerf - nowPerf);
   const secsLeft = Math.ceil(remainingMs / 1000);
-  const pct = Math.max(0, Math.min(100, (remainingMs / Math.max(1000, appState.turnDurationMs)) * 100));
-  const isUrgent = secsLeft <= 3 && secsLeft >= 1;
+  // 15s total timer, but NEVER shown until ONLY the last 5 -> 4 -> 3 -> 2 -> 1 seconds remain!
+  const inFinalFive = remainingMs > 0 && secsLeft <= 5 && secsLeft >= 1;
+  const pct = Math.max(0, Math.min(100, (remainingMs / 5000) * 100));
   const isMyTurnTimer = appState.turnActorId === appState.playerId && !state.myAutoPlay;
 
-  if (isMyTurnTimer && remainingMs > 0) {
+  if (isMyTurnTimer && inFinalFive) {
     timerWrap?.classList.remove('hidden');
-    timerWrap?.classList.toggle('urgent', isUrgent);
+    timerWrap?.classList.add('urgent');
     if (timerFill) timerFill.style.width = `${pct.toFixed(1)}%`;
     if (timerText) timerText.textContent = `${secsLeft}s`;
 
-    if (isUrgent) {
-      warnOverlay?.classList.remove('hidden');
-      if (appState.lastWarnSecond !== secsLeft) {
-        appState.lastWarnSecond = secsLeft;
-        if (warnNum) {
-          warnNum.textContent = String(secsLeft);
-          warnNum.classList.remove('pop-tick');
-          void warnNum.offsetWidth;
-          warnNum.classList.add('pop-tick');
-        }
-        soundFX.playCountdownTick(secsLeft);
+    warnOverlay?.classList.remove('hidden');
+    if (appState.lastWarnSecond !== secsLeft) {
+      appState.lastWarnSecond = secsLeft;
+      if (warnNum) {
+        warnNum.textContent = String(secsLeft);
+        warnNum.classList.remove('pop-tick');
+        void warnNum.offsetWidth;
+        warnNum.classList.add('pop-tick');
       }
-    } else {
-      warnOverlay?.classList.add('hidden');
+      soundFX.playCountdownTick(secsLeft);
     }
   } else {
     timerWrap?.classList.add('hidden');
     warnOverlay?.classList.add('hidden');
 
-    // Show subtle countdown badge on active human opponent's seat
-    if (appState.turnActorId && remainingMs > 0) {
+    // Show subtle 5..1 countdown badge on active human opponent ONLY during their final 5s
+    if (appState.turnActorId && inFinalFive) {
       const oppChip = document.querySelector(
         `.opp-timer-chip[data-timer-for="${CSS.escape(appState.turnActorId)}"]`
       );
       if (oppChip) {
         oppChip.textContent = `⏱ ${secsLeft}s`;
         oppChip.classList.remove('hidden');
-        oppChip.classList.toggle('urgent', isUrgent);
+        oppChip.classList.add('urgent');
       }
     }
   }

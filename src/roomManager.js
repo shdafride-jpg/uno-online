@@ -68,8 +68,8 @@ function sanitizeAvatar(raw) {
   return DEFAULT_AVATARS[crypto.randomInt(0, DEFAULT_AVATARS.length)];
 }
 
-export const DEFAULT_TURN_TIMEOUT_MS = 10000;
-export const DEFAULT_DEAL_GRACE_MS = 3700;
+export const DEFAULT_TURN_TIMEOUT_MS = 15000;
+export const DEFAULT_DEAL_GRACE_MS = 4300;
 export const DEFAULT_AUTO_START_READY_MS = 6000;
 export const DEFAULT_AUTO_START_SOLO_BOT_MS = 18000;
 
@@ -309,6 +309,10 @@ export class RoomManager {
       autoStartTimer: null,
       autoStartDeadlineAt: null,
       autoStartReason: null,
+      paused: false,
+      pausedByName: null,
+      pausedById: null,
+      pausedTurnRemainingMs: null,
       lastActivity: Date.now(),
     };
 
@@ -618,7 +622,11 @@ export class RoomManager {
     const res = startRound(room.state);
     if (!res.ok) return res;
 
-    // Reset AFK auto-play flags at the start of a fresh round
+    // Reset AFK auto-play and pause flags at the start of a fresh round
+    room.paused = false;
+    room.pausedByName = null;
+    room.pausedById = null;
+    room.pausedTurnRemainingMs = null;
     for (const p of room.state.players) {
       p.autoPlay = false;
     }
@@ -658,6 +666,10 @@ export class RoomManager {
   returnToLobby(room, playerId) {
     if (room.hostId !== playerId) return { ok: false, error: 'Only the host can return to lobby.' };
     this.clearRoomTimers(room);
+    room.paused = false;
+    room.pausedByName = null;
+    room.pausedById = null;
+    room.pausedTurnRemainingMs = null;
     room.state.status = 'lobby';
     room.state.drawPile = [];
     room.state.discardPile = [];
@@ -701,27 +713,35 @@ export class RoomManager {
         return this.returnToLobby(room, playerId);
       case 'resume_manual':
         return this.resumeManualControl(room, playerId);
+      case 'toggle_pause':
+        return this.togglePause(room, playerId);
       case 'play_card':
+        if (room.paused) return { ok: false, error: 'Game is paused. Resume to play!' };
         this.disableAutoPlayIfActive(room, playerId, false);
         res = playCard(room.state, playerId, msg.cardId, msg.chosenColor);
         break;
       case 'draw_card':
+        if (room.paused) return { ok: false, error: 'Game is paused. Resume to play!' };
         this.disableAutoPlayIfActive(room, playerId, false);
         res = drawAction(room.state, playerId);
         break;
       case 'pass_turn':
+        if (room.paused) return { ok: false, error: 'Game is paused. Resume to play!' };
         this.disableAutoPlayIfActive(room, playerId, false);
         res = passTurn(room.state, playerId);
         break;
       case 'call_uno':
+        if (room.paused) return { ok: false, error: 'Game is paused.' };
         this.disableAutoPlayIfActive(room, playerId, false);
         res = callUno(room.state, playerId);
         break;
       case 'catch_uno':
+        if (room.paused) return { ok: false, error: 'Game is paused.' };
         this.disableAutoPlayIfActive(room, playerId, false);
         res = catchUno(room.state, playerId, msg.targetId);
         break;
       case 'choose_swap':
+        if (room.paused) return { ok: false, error: 'Game is paused. Resume to play!' };
         this.disableAutoPlayIfActive(room, playerId, false);
         res = chooseSwapTarget(room.state, playerId, msg.targetId);
         break;
@@ -770,6 +790,38 @@ export class RoomManager {
       this.broadcastState(room);
     }
     return { ok: true, resumed: changed };
+  }
+
+  togglePause(room, playerId) {
+    if (room.state.status !== 'playing') {
+      return { ok: false, error: 'Pause is only available during an active match.' };
+    }
+    const player = room.state.players.find((p) => p.id === playerId && !p.isBot);
+    if (!player) return { ok: false, error: 'Player not found.' };
+
+    if (!room.paused) {
+      const remaining = room.turnDeadlineAt ? Math.max(1000, room.turnDeadlineAt - Date.now()) : null;
+      this.clearRoomTimers(room);
+      room.paused = true;
+      room.pausedByName = player.name;
+      room.pausedById = player.id;
+      room.pausedTurnRemainingMs = remaining;
+      this.pushSystemChat(room, `⏸ ${player.name} paused the game`);
+      this.broadcastState(room);
+      return { ok: true, paused: true };
+    }
+
+    // Resume game cleanly with at least 6s remaining on the active human's timer (capped at turnTimeoutMs)
+    const saved = room.pausedTurnRemainingMs;
+    room.paused = false;
+    room.pausedByName = null;
+    room.pausedById = null;
+    room.pausedTurnRemainingMs = null;
+    this.pushSystemChat(room, `▶ ${player.name} resumed the game`);
+    const resumeOverrideMs = saved ? Math.min(this.turnTimeoutMs, Math.max(saved, Math.min(6000, this.turnTimeoutMs))) : null;
+    this.scheduleBotActions(room, 0, resumeOverrideMs);
+    this.broadcastState(room);
+    return { ok: true, paused: false };
   }
 
   handleVoiceJoin(room, playerId, muted = false) {
@@ -919,24 +971,24 @@ export class RoomManager {
     this.broadcast(room, { type: 'chat', entry });
   }
 
-  scheduleBotActions(room, customDelayMs = null) {
+  scheduleBotActions(room, customDelayMs = null, overrideTurnMs = null) {
     this.clearRoomTimers(room);
     const { state } = room;
-    if (state.status !== 'playing') return;
+    if (state.status !== 'playing' || room.paused) return;
 
-    // Bots might catch a human who forgot to say UNO (fair 1.8s-2.8s delay)
+    // Bots might catch a human who forgot to say UNO (fair 2.2s-3.4s delay)
     if (state.unoVulnerablePlayerId) {
       const catchingBot = state.players.find(
         (p) => p.isBot && p.id !== state.unoVulnerablePlayerId
       );
       if (catchingBot && Math.random() < 0.55) {
         room.botCatchTimer = setTimeout(() => {
-          if (state.status !== 'playing' || !state.unoVulnerablePlayerId) return;
+          if (state.status !== 'playing' || room.paused || !state.unoVulnerablePlayerId) return;
           const res = catchUno(state, catchingBot.id, state.unoVulnerablePlayerId);
           if (res.ok) {
             this.broadcastState(room);
           }
-        }, 1800 + crypto.randomInt(0, 1000));
+        }, 2200 + crypto.randomInt(0, 1200));
       }
     }
 
@@ -947,33 +999,34 @@ export class RoomManager {
 
     const dealDelay = customDelayMs !== null && customDelayMs > 0 ? customDelayMs : 0;
 
-    // Bots OR AFK human players in Auto-Play move automatically
+    // Bots OR AFK human players in Auto-Play move at a smooth, relaxed online pace
     if (actor.isBot || actor.autoPlay) {
       const autoDelay =
         dealDelay > 0
           ? dealDelay
           : this.botTurnDelayMs !== null
           ? this.botTurnDelayMs
-          : 950 + crypto.randomInt(0, 600);
+          : 1550 + crypto.randomInt(0, 700);
       room.botTimer = setTimeout(() => {
         this.executeBotTurn(room, actor.id);
       }, autoDelay);
       return;
     }
 
-    // Human player's active turn: 10-second turn timer (starting after any deal animation grace!)
+    // Human player's active turn: 15-second turn timer (only final 5..1 shown on screen!)
     const now = Date.now();
+    const timeoutDuration = overrideTurnMs && overrideTurnMs > 0 ? overrideTurnMs : this.turnTimeoutMs;
     room.turnGraceUntil = dealDelay > 0 ? now + dealDelay : null;
-    room.turnDeadlineAt = now + dealDelay + this.turnTimeoutMs;
+    room.turnDeadlineAt = now + dealDelay + timeoutDuration;
 
     room.turnTimer = setTimeout(() => {
       this.handleHumanTurnTimeout(room, actor.id);
-    }, dealDelay + this.turnTimeoutMs);
+    }, dealDelay + timeoutDuration);
   }
 
   handleHumanTurnTimeout(room, playerId) {
     const { state } = room;
-    if (state.status !== 'playing') return;
+    if (state.status !== 'playing' || room.paused) return;
     const actorId = state.pendingSwapPlayerId || state.players[state.currentTurnIndex]?.id;
     if (actorId !== playerId) return;
 
@@ -992,7 +1045,7 @@ export class RoomManager {
 
   executeBotTurn(room, botId) {
     const { state } = room;
-    if (state.status !== 'playing') return;
+    if (state.status !== 'playing' || room.paused) return;
 
     const action = chooseBotAction(state, botId);
     if (!action) return;
@@ -1003,13 +1056,13 @@ export class RoomManager {
       if (action.callUnoFirst) {
         callUno(state, botId);
         this.broadcastState(room);
-        // Short beat before playing the card so everyone sees UNO! call
+        // Relaxed beat before playing the card so everyone sees UNO! call
         room.botTimer = setTimeout(() => {
-          if (state.status !== 'playing') return;
+          if (state.status !== 'playing' || room.paused) return;
           playCard(state, botId, action.cardId, action.chosenColor);
           this.scheduleBotActions(room);
           this.broadcastState(room);
-        }, this.botTurnDelayMs !== null ? Math.min(200, this.botTurnDelayMs) : 450);
+        }, this.botTurnDelayMs !== null ? Math.min(200, this.botTurnDelayMs) : 650);
         return;
       }
       playCard(state, botId, action.cardId, action.chosenColor);
@@ -1067,6 +1120,8 @@ export class RoomManager {
         ? Math.max(0, room.autoStartDeadlineAt - now)
         : null;
       serialized.autoStartReason = room.autoStartReason || null;
+      serialized.paused = Boolean(room.paused);
+      serialized.pausedByName = room.pausedByName || null;
       serialized.turnDurationMs = this.turnTimeoutMs;
       serialized.turnGraceMs = turnGraceMs;
       serialized.turnRemainingMs = turnRemainingMs;

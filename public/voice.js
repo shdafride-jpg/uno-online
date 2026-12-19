@@ -101,15 +101,16 @@ export class VoiceManager {
     // Per-remote-speaker jitter-buffered playback & speaking indicator timers
     this.remoteSpeakers = new Map(); // fromId -> { nextTime, clearTimer, speaking }
 
-    // Unlock shared Web Audio playback context on the very first tap/click (critical for iOS & Android!)
+    // Unlock shared Web Audio playback context on the VERY FIRST tap/click (critical for iOS & Android listeners!)
     this.unlockAudio = () => {
-      const ctx = this.ensureAudioContext(false);
+      const ctx = this.ensureAudioContext(true);
       if (ctx && ctx.state === 'suspended') {
         ctx.resume().catch(() => {});
       }
     };
     window.addEventListener('pointerdown', this.unlockAudio, { passive: true });
     window.addEventListener('touchstart', this.unlockAudio, { passive: true });
+    window.addEventListener('click', this.unlockAudio, { passive: true });
     window.addEventListener('keydown', this.unlockAudio, { passive: true });
   }
 
@@ -333,9 +334,9 @@ export class VoiceManager {
     const rms = Math.sqrt(sumSq / FRAME_SAMPLES);
     const now = performance.now();
 
-    // Very sensitive mobile-friendly voice threshold + 450ms word-ending hangover
-    if (rms > 0.011) {
-      this.vadHangoverUntil = now + 450;
+    // Sensitive mobile-friendly voice threshold (works even at arm's length!) + 500ms hangover
+    if (rms > 0.0045) {
+      this.vadHangoverUntil = now + 500;
     }
 
     const active = now < this.vadHangoverUntil;
@@ -344,8 +345,8 @@ export class VoiceManager {
 
     const encoded = new Uint8Array(FRAME_SAMPLES);
     for (let i = 0; i < FRAME_SAMPLES; i++) {
-      // Gentle soft boost for quiet phone mics while preventing clipping
-      encoded[i] = linearFloatToMuLaw(this.pcmQueue[i] * 1.25);
+      // Warm soft-limited boost for phone mics (clear speech, zero harsh clipping)
+      encoded[i] = linearFloatToMuLaw(Math.tanh(this.pcmQueue[i] * 1.45));
     }
 
     this.sendSignal({

@@ -207,11 +207,11 @@ class SoundFX {
     this.playSoftNote(587.33, 659.25, 0.04, 0.03, 0);
   }
 
-  // Gentle soft wooden-chime warning tick for 3-2-1 countdown
+  // Gentle soft wooden-chime warning tick for 5-4-3-2-1 countdown
   playCountdownTick(sec = 3) {
-    const pitchMap = { 3: 523.25, 2: 659.25, 1: 783.99 };
+    const pitchMap = { 5: 440, 4: 493.88, 3: 523.25, 2: 659.25, 1: 783.99 };
     const freq = pitchMap[sec] || 587.33;
-    this.playSoftNote(freq, freq * 0.99, 0.11, 0.055, 0, 'sine');
+    this.playSoftNote(freq, freq * 0.99, 0.11, 0.052, 0, 'sine');
   }
 
   playAutoPlayStart() {

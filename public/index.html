@@ -334,6 +334,9 @@
       </div>
 
       <div class="hud-right">
+        <button id="btn-hud-pause" class="hud-btn hud-btn-pause" type="button" title="Pause or Resume Match">
+          ⏸ <span class="hud-btn-label" id="hud-pause-label">Pause</span>
+        </button>
         <button id="btn-hud-edit-profile" class="hud-btn" type="button" title="Change Your Preferred Name & Avatar">
           ✏️ <span class="hud-btn-label" id="hud-my-name">You</span>
         </button>
@@ -355,10 +358,22 @@
       <!-- Opponents Ring (dynamically positions 1–7 opponents around the horizontal oval!) -->
       <div id="opponents-ring" class="opponents-ring" data-opponents="1"></div>
 
-      <!-- 3-2-1 Turn Timeout Warning Overlay (shown on your turn at 3s, 2s, 1s left) -->
+      <!-- 5-4-3-2-1 Turn Timeout Warning Overlay (hidden during 15s..6s, shown ONLY at 5s..1s!) -->
       <div id="turn-countdown-overlay" class="turn-countdown-overlay hidden" aria-live="assertive">
         <span class="countdown-warn-label">⚠️ AUTO-PLAY IN</span>
-        <span id="turn-countdown-num" class="countdown-warn-num">3</span>
+        <span id="turn-countdown-num" class="countdown-warn-num">5</span>
+      </div>
+
+      <!-- In-Game Pause Overlay (freezes timers & turns while keeping Voice & Chat live!) -->
+      <div id="pause-overlay" class="pause-overlay hidden" role="dialog" aria-label="Game Paused">
+        <div class="pause-card glass-panel">
+          <div class="pause-icon">⏸</div>
+          <h3>Game Paused</h3>
+          <p id="pause-by-text" class="muted-text">Match paused — timers are frozen (Voice &amp; Chat stay live!)</p>
+          <button id="btn-resume-pause" class="btn btn-quickplay btn-lg btn-glow" type="button">
+            ▶ Resume Match
+          </button>
+        </div>
       </div>
 
       <!-- AFK Auto-Play Active Banner (1-tap Resume Manual Control) -->
