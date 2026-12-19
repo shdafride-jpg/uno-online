@@ -682,7 +682,7 @@ export function callUno(state, playerId) {
   const canSaveSelf = player.hand.length === 1 && state.unoVulnerablePlayerId === player.id;
 
   if (!canPreCall && !canSaveSelf) {
-    return { ok: false, error: 'You can only call UNO when down to 1 or 2 cards.' };
+    return { ok: false, error: 'You can only shout LAST! when down to 1 or 2 cards.' };
   }
 
   if (player.calledUno && state.unoVulnerablePlayerId !== player.id) {

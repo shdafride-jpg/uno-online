@@ -292,13 +292,18 @@ test('live server supports 8 unique device IDs, live name editing, gameplay, and
 
   const sockets = [];
   try {
-    // Check health & static HTML
+    // Check health, rebranded static HTML, AdSense endpoints, and required legal/rules pages
     const healthRes = await fetch(`${baseHttp}/api/health`);
     assert.equal(healthRes.status, 200);
     const htmlRes = await fetch(`${baseHttp}/`);
     assert.equal(htmlRes.status, 200);
     const html = await htmlRes.text();
-    assert.ok(html.includes('UNO'));
+    assert.ok(html.includes('LastCard!'));
+
+    for (const p of ['/api/ad-config', '/ads.txt', '/robots.txt', '/sitemap.xml', '/how-to-play.html', '/about.html', '/privacy.html']) {
+      const r = await fetch(`${baseHttp}${p}`);
+      assert.equal(r.status, 200, `Expected 200 OK for ${p}`);
+    }
 
     // Host creates room
     const hostWs = await connectClient(baseWs);

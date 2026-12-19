@@ -533,7 +533,7 @@ export class RoomManager {
     while (botIndex < BOT_NAMES.length && usedNames.has(BOT_NAMES[botIndex])) {
       botIndex++;
     }
-    const name = BOT_NAMES[botIndex] || `UNO Bot ${room.state.players.length + 1}`;
+    const name = BOT_NAMES[botIndex] || `Card Bot ${room.state.players.length + 1}`;
     const avatar = BOT_AVATARS[botIndex % BOT_AVATARS.length];
     const botId = 'bot_' + crypto.randomBytes(4).toString('hex');
 

@@ -127,7 +127,7 @@ export function createCardBackElement(options = {}) {
     <div class="uno-card-inner">
       <div class="uno-back-oval"></div>
       <div class="uno-card-gloss"></div>
-      <span class="uno-back-wordmark">UNO</span>
+      <span class="uno-back-wordmark">LAST!</span>
     </div>
   `;
   return el;

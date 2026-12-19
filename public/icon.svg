@@ -12,5 +12,5 @@
     <ellipse cx="256" cy="256" rx="108" ry="145" fill="#ffd426" transform="rotate(-18 256 256)"/>
     <ellipse cx="256" cy="256" rx="92" ry="128" fill="#171920" transform="rotate(-18 256 256)"/>
   </g>
-  <text x="256" y="284" text-anchor="middle" font-family="Arial Black, sans-serif" font-size="112" font-weight="900" fill="#ffd426" stroke="#160908" stroke-width="10" transform="rotate(-16 256 256)">UNO</text>
+  <text x="256" y="284" text-anchor="middle" font-family="Arial Black, sans-serif" font-size="92" font-weight="900" fill="#ffd426" stroke="#160908" stroke-width="9" transform="rotate(-16 256 256)">LAST!</text>
 </svg>

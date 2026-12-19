@@ -4320,3 +4320,79 @@ body.mobile-auto-landscape .browse-modal {
   box-shadow: 0 0 0 3px rgba(52, 232, 119, 0.45), 0 0 22px rgba(52, 232, 119, 0.9) !important;
   border-color: #ffffff !important;
 }
+
+/* =========================================================================
+   COMPLIANT AD BANNER SLOTS & LEGAL FOOTER LINKS
+   ========================================================================= */
+.ad-banner-slot {
+  width: 100%;
+  margin-top: 10px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  overflow: hidden;
+}
+
+.ad-disclosure-label {
+  font-size: 0.62rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #7c9b95;
+}
+
+.cg-banner-inner {
+  width: 100%;
+  min-height: 50px;
+  max-height: 90px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ad-preview-box {
+  width: 100%;
+  max-width: 728px;
+  height: 52px;
+  border-radius: 8px;
+  border: 1.5px dashed rgba(255, 212, 38, 0.45);
+  background: rgba(255, 212, 38, 0.08);
+  color: #ffd426;
+  font-size: 0.78rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.site-legal-nav {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.site-legal-nav a {
+  color: #b7d8d2;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.site-legal-nav a:hover {
+  color: #ffd426;
+  text-decoration: underline;
+}
+
+body.kb-open .ad-banner-slot,
+body.kb-open .site-legal-nav {
+  display: none !important;
+}

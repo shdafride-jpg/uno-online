@@ -9,7 +9,8 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="/icon.svg" />
-  <title>UNO Online — Play With Friends</title>
+  <meta name="description" content="Play LastCard! Online — a free, fast 2–8 player horizontal color card game with live voice chat, fair 7-pass shuffle, and instant online matchmaking on Mobile & PC." />
+  <title>LastCard! Online — Free Multiplayer Card Game</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -20,7 +21,7 @@
   <div id="mobile-landscape-gate" class="mobile-landscape-gate hidden" role="dialog" aria-modal="true" aria-label="Switch to Horizontal Mode">
     <div class="landscape-gate-card glass-panel">
       <div class="phone-rotate-icon" aria-hidden="true">📱</div>
-      <h2>Play UNO Horizontally</h2>
+      <h2>Play LastCard! Horizontally</h2>
       <p class="muted-text">
         Switch to <strong>Horizontal Mode</strong> so the full game table <strong>and your keyboard</strong> both open horizontally!
       </p>
@@ -66,7 +67,7 @@
             <span class="mini-hero-card c-yellow">⊘</span>
             <span class="mini-hero-card c-green">+2</span>
           </div>
-          <h1 class="brand-title">UNO <span class="accent-gold">ONLINE</span></h1>
+          <h1 class="brand-title">LASTCARD! <span class="accent-gold">ONLINE</span></h1>
           <p class="brand-subtitle">Auto-match with online players or play with 2–8 friends via link</p>
           <div id="home-online-pill" class="online-status-pill">
             <span class="online-pulse-dot"></span>
@@ -153,6 +154,18 @@
           <div class="field-label avatar-label">Pick Your Avatar</div>
           <div id="home-avatar-picker" class="avatar-grid" role="radiogroup" aria-label="Choose avatar"></div>
         </div>
+
+        <!-- Compliant Ad Banner Slot (hidden automatically unless an ad network is configured) -->
+        <div id="ad-slot-home" class="ad-banner-slot hidden" aria-label="Advertisement"></div>
+
+        <!-- Policy & Rules Links (Required for AdSense / Portal Approval) -->
+        <nav class="site-legal-nav" aria-label="Site Links">
+          <a href="/how-to-play.html" target="_blank" rel="noopener">How to Play</a>
+          <span>·</span>
+          <a href="/about.html" target="_blank" rel="noopener">About</a>
+          <span>·</span>
+          <a href="/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>
+        </nav>
       </div>
     </div>
   </main>
@@ -165,7 +178,7 @@
       <header class="lobby-header glass-panel">
         <div class="lobby-brand">
           <button id="btn-lobby-back" class="btn btn-soft btn-sm" type="button" title="Back to Home">← Back</button>
-          <span class="logo-pill">UNO</span>
+          <span class="logo-pill">LAST!</span>
           <div>
             <h2>Game Lobby</h2>
             <p class="muted-text">Share the invite link — each friend gets their own unique ID &amp; custom name</p>
@@ -196,6 +209,9 @@
           <button id="btn-automatch-now" class="btn btn-primary btn-sm" type="button">▶ Start Now</button>
         </div>
       </div>
+
+      <!-- Compliant Lobby Ad Banner Slot (hidden unless an ad network is configured) -->
+      <div id="ad-slot-lobby" class="ad-banner-slot hidden" aria-label="Advertisement"></div>
 
       <!-- Shareable Online Link Hero Card -->
       <div class="share-link-card glass-panel">
@@ -308,7 +324,7 @@
         <button id="btn-hud-back" class="hud-btn hud-btn-back" type="button" title="Back to Lobby or Exit">
           ← <span class="hud-btn-label">Back</span>
         </button>
-        <span class="logo-pill logo-pill-sm">UNO</span>
+        <span class="logo-pill logo-pill-sm">LAST!</span>
         <button id="btn-hud-copy-link" class="hud-chip" type="button" title="Copy Room Invite Link">
           🔗 <span id="hud-room-code">------</span>
         </button>
@@ -454,17 +470,17 @@
             </div>
             <span id="my-cards-score" class="my-sub-line">0 cards • 0 pts</span>
           </div>
-          <span id="my-uno-status-pill" class="uno-safe-pill hidden">UNO!</span>
+          <span id="my-uno-status-pill" class="uno-safe-pill hidden">LAST!</span>
         </div>
 
         <div id="turn-banner" class="turn-banner">Waiting for match...</div>
 
-        <!-- Live 10-Second Turn Countdown Progress Bar -->
+        <!-- Final 5-Second Turn Countdown Progress Bar -->
         <div id="turn-timer-wrap" class="turn-timer-wrap hidden">
           <div class="turn-timer-track">
             <div id="turn-timer-fill" class="turn-timer-fill"></div>
           </div>
-          <span id="turn-timer-text" class="turn-timer-text">10s</span>
+          <span id="turn-timer-text" class="turn-timer-text">5s</span>
         </div>
 
         <div class="dock-mini-row">
@@ -484,13 +500,13 @@
 
       <!-- Wide Horizontal Fanned Hand -->
       <div class="hand-stage">
-        <div id="my-hand" class="my-hand" aria-label="Your UNO Hand"></div>
+        <div id="my-hand" class="my-hand" aria-label="Your Card Hand"></div>
       </div>
 
-      <!-- Right Action Wing: UNO! Shout + Pass + Push-To-Talk Hold Button -->
+      <!-- Right Action Wing: LAST! Shout + Pass + Push-To-Talk Hold Button -->
       <div class="dock-right-wing">
         <button id="btn-uno-shout" class="btn-uno-shout" type="button" disabled>
-          <span class="uno-shout-text">UNO!</span>
+          <span class="uno-shout-text">LAST!</span>
         </button>
         <button id="btn-pass-turn" class="btn btn-secondary btn-pass hidden" type="button">
           Pass ⏭
@@ -599,7 +615,7 @@
   </div>
 
   <!-- Public Online Rooms Search & Live Browser Modal -->
-  <div id="modal-browse" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Search Online UNO Rooms">
+  <div id="modal-browse" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Search Online LastCard! Rooms">
     <div class="browse-modal glass-panel">
       <div class="modal-head-row">
         <button id="btn-close-browse" type="button" class="btn btn-soft btn-xs">← Back</button>

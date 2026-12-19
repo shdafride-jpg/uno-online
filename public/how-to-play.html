@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>How to Play — LastCard! Online</title>
+  <meta name="description" content="Complete rules, action card guide, house rules, and tips for playing LastCard! Online with 2 to 8 players on mobile and PC." />
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <style>
+    :root { --bg: #071916; --card: rgba(13, 33, 29, 0.92); --border: rgba(255,255,255,0.12); --gold: #ffd426; --text: #edf5f3; --muted: #a2bfb9; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, sans-serif; background: radial-gradient(circle at top, #113c33, #05110f 75%); color: var(--text); line-height: 1.65; }
+    .wrap { max-width: 860px; margin: 0 auto; padding: 28px 18px 60px; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 24px; flex-wrap: wrap; }
+    .brand { font-size: 1.4rem; font-weight: 800; color: #fff; text-decoration: none; }
+    .brand span { color: var(--gold); }
+    .btn { display: inline-flex; align-items: center; gap: 6px; padding: 10px 18px; border-radius: 12px; text-decoration: none; font-weight: 700; color: #fff; background: linear-gradient(135deg, #24c95e, #128a3e); }
+    .panel { background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 26px 24px; margin-bottom: 18px; }
+    h1, h2 { margin-top: 0; }
+    h1 { font-size: 2rem; margin-bottom: 8px; }
+    h2 { color: var(--gold); font-size: 1.25rem; margin-bottom: 10px; }
+    p, li { color: #d6e8e4; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 12px; }
+    .tile { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; padding: 14px; }
+    .tile strong { color: #fff; display: block; margin-bottom: 4px; }
+    footer { text-align: center; margin-top: 28px; font-size: 0.88rem; color: var(--muted); }
+    footer a { color: #b8ddd6; margin: 0 8px; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <a class="brand" href="/">LASTCARD! <span>ONLINE</span></a>
+      <a class="btn" href="/">🎴 Play Now</a>
+    </div>
+
+    <div class="panel">
+      <h1>How to Play LastCard! Online</h1>
+      <p>LastCard! Online is a fast, horizontal 2–8 player color-and-number card game designed for both mobile phones and PC browsers. Match the color or symbol of the top discard card, use special action cards wisely, and shout <strong>LAST!</strong> when you drop down to your final card.</p>
+    </div>
+
+    <div class="panel">
+      <h2>1. Starting a Match (Friends or Public Online)</h2>
+      <ul>
+        <li><strong>Play Online Now (Auto Match):</strong> Tap the green Auto Match button to pair up automatically with other online players searching right now.</li>
+        <li><strong>Search Online Rooms:</strong> Browse public tables by host name, room title, or room code and join any open lobby in one tap.</li>
+        <li><strong>Private Room Link:</strong> Create a private room and share your <code>?room=XXXXXX</code> link via WhatsApp, Messenger, or Discord. Every device automatically receives its own unique Player ID and can customize its preferred name and avatar anytime.</li>
+      </ul>
+    </div>
+
+    <div class="panel">
+      <h2>2. Card Types &amp; Action Abilities</h2>
+      <div class="grid">
+        <div class="tile"><strong>Number Cards (0–9)</strong>Match either the active color (Red, Blue, Green, Yellow) or the exact number on the discard pile.</div>
+        <div class="tile"><strong>Skip (⊘)</strong>Cancels the next player's turn immediately.</div>
+        <div class="tile"><strong>Reverse (⇄)</strong>Reverses turn order around the table. In 2-player matches, Reverse acts like Skip so you play again immediately!</div>
+        <div class="tile"><strong>Draw Two (+2)</strong>Next player draws 2 cards (or stacks another +2 / +4 when Stacking is enabled in Lobby rules).</div>
+        <div class="tile"><strong>Wild &amp; Wild +4</strong>Play on any color and pick the new active color. Wild +4 also adds a 4-card penalty to the next player!</div>
+        <div class="tile"><strong>Shout LAST! (or Get Caught!)</strong>Press the glowing <strong>LAST!</strong> button when playing down to 1 card. If you forget before the next turn, any opponent can press <strong>CATCH! +2</strong> to give you 2 penalty cards.</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>3. House Rules, Turn Timer, Pause &amp; Live Voice</h2>
+      <ul>
+        <li><strong>Stacking (+2 / +4):</strong> Chain Draw Two on Draw Two, or Wild +4 on Draw Two / Wild +4 to build huge comebacks.</li>
+        <li><strong>7–0 Chaos Mode (Optional):</strong> Playing a <strong>7</strong> lets you swap hands with any player; playing a <strong>0</strong> rotates every player's hand in the direction of play.</li>
+        <li><strong>15-Second Smart Turn Timer:</strong> Players get 15 seconds per turn (with a clean 5-to-1 warning countdown during the final 5 seconds). If a player goes AFK, Auto-Play takes over until they tap <strong>Resume Control</strong> or play any card.</li>
+        <li><strong>Pause &amp; Live Voice Chat:</strong> Anyone in a match can tap <strong>⏸ Pause</strong> to freeze turns while keeping Live Voice Chat and Room Chat active.</li>
+        <li><strong>Fair 7-Pass Casino Shuffle:</strong> Every round is shuffled server-side with 7 cryptographic riffle passes, a random cut, and an unbiased Fisher-Yates pass with a visible SHA-256 Fair Seed.</li>
+      </ul>
+    </div>
+
+    <footer>
+      <a href="/">Play Game</a> ·
+      <a href="/how-to-play.html">How to Play</a> ·
+      <a href="/about.html">About</a> ·
+      <a href="/privacy.html">Privacy Policy</a>
+    </footer>
+  </div>
+</body>
+</html>

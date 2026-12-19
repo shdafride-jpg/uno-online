@@ -1,7 +1,7 @@
 {
-  "name": "UNO Online — Play With Friends",
-  "short_name": "UNO Online",
-  "description": "Real-time horizontal multiplayer UNO card game for 2–8 players with live voice chat.",
+  "name": "LastCard! Online — Multiplayer Color Card Game",
+  "short_name": "LastCard!",
+  "description": "Free 2–8 player online horizontal color card game with live voice chat, fair casino shuffle, and instant matchmaking.",
   "start_url": "/",
   "display": "fullscreen",
   "orientation": "landscape",

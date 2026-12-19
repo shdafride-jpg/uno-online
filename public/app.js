@@ -6,6 +6,7 @@ import {
 } from './cards.js';
 import { soundFX } from './sound.js';
 import { VoiceManager } from './voice.js';
+import { adManager } from './ads.js';
 
 // =========================================================================
 // CONSTANTS & PROFILE / PER-DEVICE UNIQUE SESSION IDENTITY
@@ -767,6 +768,7 @@ function onGameStateReceived(nextState) {
   appState.game = nextState;
 
   if (nextState.status === 'lobby') {
+    adManager.notifyGameplayStop();
     celebration.stop();
     $('modal-victory').classList.add('hidden');
     $('modal-wild').classList.add('hidden');
@@ -784,6 +786,7 @@ function onGameStateReceived(nextState) {
 
   if (isNewAction && action.type === 'round_start') {
     appState.lastProcessedSeq = action.seq;
+    adManager.notifyGameplayStart();
     celebration.stop();
     $('modal-victory').classList.add('hidden');
     runFullShuffleAndDealChoreography(nextState);
@@ -1169,7 +1172,7 @@ function renderOpponentsRing(state, meIndex) {
         </div>
       </div>
       <span class="opp-timer-chip hidden" data-timer-for="${opp.id}">10s</span>
-      ${showUnoSafe ? '<span class="opp-uno-badge">UNO!</span>' : ''}
+      ${showUnoSafe ? '<span class="opp-uno-badge">LAST!</span>' : ''}
       ${showCatchBtn ? `<button type="button" class="btn-catch-uno" data-catch-id="${opp.id}">🚨 CATCH! +2</button>` : ''}
     `;
 
@@ -1911,7 +1914,7 @@ function triggerActionAnimations(action, prevState, nextState) {
       soundFX.playUnoShout();
       const seat = getSeatCenter(action.actorId);
       spawnShockwave(seat.x, seat.y, '#ffd426', 140);
-      spawnBanner(`🔥 ${action.actorName} SHOUTED UNO!!`, 'uno', 1500);
+      spawnBanner(`🔥 ${action.actorName} SHOUTED LAST!!`, 'uno', 1650);
       break;
     }
 
@@ -1992,6 +1995,10 @@ function runFullVictoryCelebration(state) {
   const winner = state.players.find((p) => p.id === state.winnerId);
   const discardCenter = getElementCenter($('discard-pile'));
 
+  adManager.notifyGameplayStop();
+  if (winner?.id === appState.playerId) {
+    adManager.notifyHappyTime();
+  }
   soundFX.playVictoryFanfare();
   spawnShockwave(discardCenter.x, discardCenter.y, '#ffd426', 180);
   spawnBanner(`🏆 ${winner ? winner.name.toUpperCase() : 'PLAYER'} WINS!!`, 'uno', 1700);
@@ -2194,7 +2201,7 @@ async function detectInviteLink() {
     const res = await fetch(`/api/room/${encodeURIComponent(code)}`);
     const data = await res.json();
     if (data.ok && data.room) {
-      $('invite-room-title').textContent = `Join ${data.room.hostName}'s UNO Table (${code})`;
+      $('invite-room-title').textContent = `Join ${data.room.hostName}'s LastCard! Table (${code})`;
       $('invite-room-meta').textContent = `${data.room.playerCount} / ${data.room.maxPlayers} players seated • Status: ${
         data.room.status === 'lobby' ? 'Open Lobby' : 'Match In Progress'
       }`;
@@ -2346,8 +2353,8 @@ function initEventListeners() {
     if (!navigator.share) return;
     try {
       await navigator.share({
-        title: 'Join my UNO Online game!',
-        text: `Tap this link to join my UNO table (Room ${appState.roomCode})!`,
+        title: 'Join my LastCard! Online game!',
+        text: `Tap this link to join my LastCard! table (Room ${appState.roomCode})!`,
         url: getShareableUrl(appState.roomCode),
       });
     } catch {}
@@ -2386,7 +2393,7 @@ function initEventListeners() {
         ? preferBack
           ? 'Return all players to the Lobby, or exit to Home?'
           : 'You are the Host — go back to the Lobby or exit the match?'
-        : 'Leave this UNO match and return to the Home screen?';
+        : 'Leave this LastCard! match and return to the Home screen?';
     }
     $('modal-exit')?.classList.remove('hidden');
   };
@@ -2642,11 +2649,12 @@ function initEventListeners() {
     $('modal-wild').classList.add('hidden');
   });
 
-  // Victory actions
-  $('btn-victory-rematch').addEventListener('click', () => {
+  // Victory actions (triggers non-intrusive between-round ad break if an ad provider is configured!)
+  $('btn-victory-rematch').addEventListener('click', async () => {
     soundFX.playClick();
     celebration.stop();
     $('modal-victory').classList.add('hidden');
+    await adManager.requestBetweenRoundAd();
     sendWS({ type: 'play_again' });
   });
 
@@ -2974,6 +2982,8 @@ setInterval(() => {
   }
 }, 5000);
 
+adManager.attachSoundController(soundFX);
+adManager.init();
 initEventListeners();
 detectInviteLink();
 loadPublicRooms('');
