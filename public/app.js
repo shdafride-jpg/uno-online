@@ -88,6 +88,11 @@ const appState = {
   turnActorId: null,
   lastWarnSecond: null,
   wasMyAutoPlay: false,
+
+  autoStartDeadlinePerf: 0,
+  autoStartReason: null,
+  lastAutoStartWarnSec: null,
+  browseOpen: false,
 };
 
 try {
@@ -740,6 +745,11 @@ function resetToHome() {
   $('modal-wild').classList.add('hidden');
   $('modal-swap').classList.add('hidden');
   $('modal-exit')?.classList.add('hidden');
+  $('modal-browse')?.classList.add('hidden');
+  $('lobby-automatch-banner')?.classList.add('hidden');
+  appState.browseOpen = false;
+  appState.autoStartDeadlinePerf = 0;
+  appState.autoStartReason = null;
   $('chat-drawer').classList.add('hidden');
   appState.chatOpen = false;
   syncUrlWithRoom(null);
@@ -806,12 +816,26 @@ function onGameStateReceived(nextState) {
 // RENDER LOBBY (2 TO 8 SEATS + SHARE LINK + RULES)
 // =========================================================================
 function renderLobby(state) {
+  $('modal-browse')?.classList.add('hidden');
+  appState.browseOpen = false;
   const isHost = state.hostId === appState.playerId;
   const shareUrl = getShareableUrl(state.roomCode);
+  const maxSeats = state.maxPlayers || 8;
 
   $('lobby-share-url').value = shareUrl;
   $('lobby-room-code').textContent = state.roomCode;
-  $('lobby-player-count').textContent = `${state.players.length} / 8`;
+  $('lobby-player-count').textContent = `${state.players.length} / ${maxSeats}`;
+
+  // Sync Auto-Matchmaking Search & Auto-Start Countdown Banner
+  if (state.autoMatch && state.autoStartRemainingMs !== null && state.autoStartRemainingMs !== undefined) {
+    appState.autoStartDeadlinePerf = performance.now() + state.autoStartRemainingMs;
+    appState.autoStartReason = state.autoStartReason;
+    appState.lastAutoStartWarnSec = null;
+  } else {
+    appState.autoStartDeadlinePerf = 0;
+    appState.autoStartReason = null;
+  }
+  updateAutoMatchBanner();
 
   if (navigator.share) {
     $('btn-native-share').classList.remove('hidden');
@@ -877,20 +901,33 @@ function renderLobby(state) {
     grid.appendChild(card);
   });
 
-  // Render remaining open seats up to 8
-  for (let i = state.players.length; i < 8; i++) {
+  // Render remaining open seats up to maxSeats
+  for (let i = state.players.length; i < maxSeats; i++) {
     const empty = document.createElement('div');
     empty.className = 'seat-card seat-empty';
-    empty.textContent = `Seat ${i + 1} • Open via Invite Link`;
+    empty.textContent = state.isPublic
+      ? `Seat ${i + 1} • Open for Online Players`
+      : `Seat ${i + 1} • Open via Invite Link`;
     grid.appendChild(empty);
   }
 
   // Bot button & Rules controls
   const addBotBtn = $('btn-add-bot');
   addBotBtn.classList.toggle('hidden', !isHost);
-  addBotBtn.disabled = state.players.length >= 8;
+  addBotBtn.disabled = state.players.length >= maxSeats;
 
   $('rules-host-note').textContent = isHost ? 'You Control Rules' : 'Host Controls';
+
+  const rulePublic = $('rule-public');
+  const ruleAutoMatch = $('rule-automatch');
+  if (rulePublic) {
+    rulePublic.checked = Boolean(state.isPublic);
+    rulePublic.disabled = !isHost;
+  }
+  if (ruleAutoMatch) {
+    ruleAutoMatch.checked = Boolean(state.autoMatch);
+    ruleAutoMatch.disabled = !isHost;
+  }
 
   const ruleStacking = $('rule-stacking');
   const ruleDrawUntil = $('rule-draw-until');
@@ -2172,6 +2209,60 @@ function initEventListeners() {
     $('selected-avatar-preview').textContent = emoji;
   });
 
+  const triggerQuickPlay = () => {
+    soundFX.ensureContext();
+    soundFX.playClick();
+    $('modal-browse')?.classList.add('hidden');
+    appState.browseOpen = false;
+    const { name, avatar } = readHomeProfile();
+    connectWS(() => {
+      sendWS({
+        type: 'quick_play',
+        name,
+        avatar,
+        sessionId: appState.sessionId,
+        preferredTag: appState.playerTag,
+        maxPlayers: 4,
+      });
+    });
+  };
+
+  $('btn-quick-play')?.addEventListener('click', triggerQuickPlay);
+  $('btn-browse-quickplay')?.addEventListener('click', triggerQuickPlay);
+
+  $('btn-browse-rooms')?.addEventListener('click', () => {
+    soundFX.ensureContext();
+    soundFX.playClick();
+    appState.browseOpen = true;
+    $('modal-browse')?.classList.remove('hidden');
+    loadPublicRooms($('input-room-search')?.value || '');
+  });
+
+  $('btn-close-browse')?.addEventListener('click', () => {
+    soundFX.playClick();
+    appState.browseOpen = false;
+    $('modal-browse')?.classList.add('hidden');
+  });
+
+  $('btn-refresh-browse')?.addEventListener('click', () => {
+    soundFX.playClick();
+    loadPublicRooms($('input-room-search')?.value || '');
+  });
+
+  let searchDebounce = null;
+  $('input-room-search')?.addEventListener('input', (e) => {
+    clearTimeout(searchDebounce);
+    searchDebounce = setTimeout(() => {
+      loadPublicRooms(e.target.value || '');
+    }, 180);
+  });
+
+  $('btn-automatch-now')?.addEventListener('click', () => {
+    soundFX.ensureContext();
+    soundFX.playClick();
+    sendWS({ type: 'start_now_with_bot' });
+  });
+
   $('btn-create-room').addEventListener('click', () => {
     soundFX.ensureContext();
     soundFX.playClick();
@@ -2312,6 +2403,16 @@ function initEventListeners() {
   $('rule-stacking').addEventListener('change', pushSettings);
   $('rule-draw-until').addEventListener('change', pushSettings);
   $('rule-seven-zero').addEventListener('change', pushSettings);
+  const pushRoomMeta = () => {
+    soundFX.playClick();
+    sendWS({
+      type: 'update_room_meta',
+      isPublic: $('rule-public')?.checked,
+      autoMatch: $('rule-automatch')?.checked,
+    });
+  };
+  $('rule-public')?.addEventListener('change', pushRoomMeta);
+  $('rule-automatch')?.addEventListener('change', pushRoomMeta);
   $('rule-cards-group')
     .querySelectorAll('.seg-btn')
     .forEach((btn) => {
@@ -2681,7 +2782,173 @@ function updateTurnTimerDisplay() {
   }
 }
 
-setInterval(updateTurnTimerDisplay, 100);
+// =========================================================================
+// PUBLIC ONLINE ROOMS SEARCH & LIVE AUTO-MATCH COUNTDOWN
+// =========================================================================
+async function loadPublicRooms(query = '') {
+  const listEl = $('browse-rooms-list');
+  const statsEl = $('browse-stats-bar');
+  try {
+    const res = await fetch(`/api/public-rooms?q=${encodeURIComponent(query.trim())}`);
+    const data = await res.json();
+    if (!data.ok) return;
+
+    updateHomeOnlinePill(data.onlinePlayers || 0, data.openPublicRooms || 0);
+
+    if (statsEl) {
+      statsEl.textContent = `🟢 ${data.onlinePlayers || 0} players online • ${data.openPublicRooms || 0} open public table${
+        data.openPublicRooms === 1 ? '' : 's'
+      }`;
+    }
+
+    if (!listEl) return;
+    listEl.innerHTML = '';
+
+    if (!data.rooms || data.rooms.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'browse-empty-box';
+      empty.innerHTML = query.trim()
+        ? `No public rooms matched "<strong>${escapeHtml(query.trim())}</strong>".<br/>Click <strong>⚡ Auto Match</strong> to start a public table right now!`
+        : `No open public tables right now.<br/>Click <strong>⚡ Auto Match</strong> above — anyone online can join you automatically!`;
+      listEl.appendChild(empty);
+      return;
+    }
+
+    data.rooms.forEach((r) => {
+      const canJoin = r.status === 'lobby' && r.playerCount < r.maxPlayers;
+      const rules = [];
+      if (r.settings?.stacking) rules.push('⚡ Stack');
+      if (r.settings?.sevenZero) rules.push('🔄 7-0');
+      rules.push(`🃏 ${r.settings?.startingCards || 7}`);
+
+      const statusLabel =
+        r.status !== 'lobby'
+          ? '🎮 In Game'
+          : r.autoStartReason === 'match_ready' || r.autoStartReason === 'full'
+          ? `🚀 Starting in ${Math.max(1, Math.ceil((r.autoStartRemainingMs || 1000) / 1000))}s`
+          : r.autoMatch
+          ? '🔍 Searching'
+          : '🟢 Open Lobby';
+
+      const item = document.createElement('div');
+      item.className = 'browse-room-item';
+      item.innerHTML = `
+        <div class="browse-room-main">
+          <div class="browse-room-title">
+            <span>${r.hostAvatar || '😎'} ${escapeHtml(r.roomTitle || r.hostName)}</span>
+            <span class="tag-mini">${escapeHtml(r.roomCode)}</span>
+            <span class="count-pill">${r.playerCount} / ${r.maxPlayers}</span>
+          </div>
+          <div class="browse-room-meta">
+            <span>Host: ${escapeHtml(r.hostName)}</span>
+            <span>• ${statusLabel}</span>
+            <span>• ${rules.join(' · ')}</span>
+          </div>
+        </div>
+        <button type="button" class="btn ${canJoin ? 'btn-quickplay' : 'btn-soft'} btn-sm" ${
+        canJoin ? '' : 'disabled'
+      }>
+          ${canJoin ? 'Join →' : 'Playing'}
+        </button>
+      `;
+
+      const joinBtn = item.querySelector('button');
+      if (canJoin && joinBtn) {
+        joinBtn.addEventListener('click', () => {
+          soundFX.ensureContext();
+          soundFX.playClick();
+          appState.browseOpen = false;
+          $('modal-browse')?.classList.add('hidden');
+          const { name, avatar } = readHomeProfile();
+          connectWS(() => {
+            sendWS({
+              type: 'join_room',
+              roomCode: r.roomCode,
+              name,
+              avatar,
+              sessionId: appState.sessionId,
+              preferredTag: appState.playerTag,
+            });
+          });
+        });
+      }
+      listEl.appendChild(item);
+    });
+  } catch {}
+}
+
+function updateHomeOnlinePill(onlinePlayers, openPublicRooms) {
+  const pillText = $('home-online-text');
+  const openBadge = $('browse-open-badge');
+  if (pillText) {
+    if (onlinePlayers > 0 || openPublicRooms > 0) {
+      pillText.textContent = `${onlinePlayers} Online • ${openPublicRooms} Open Public Table${
+        openPublicRooms === 1 ? '' : 's'
+      }`;
+    } else {
+      pillText.textContent = 'Online Auto-Match Ready (2–8 Players)';
+    }
+  }
+  if (openBadge) {
+    openBadge.textContent = String(openPublicRooms);
+    openBadge.classList.toggle('hidden', openPublicRooms === 0);
+  }
+}
+
+function updateAutoMatchBanner() {
+  const banner = $('lobby-automatch-banner');
+  if (!banner) return;
+  const state = appState.game;
+  if (!state || state.status !== 'lobby' || !state.autoMatch || !appState.autoStartDeadlinePerf) {
+    banner.classList.add('hidden');
+    return;
+  }
+
+  const remainingMs = Math.max(0, appState.autoStartDeadlinePerf - performance.now());
+  const secs = Math.max(0, Math.ceil(remainingMs / 1000));
+  const isReady = appState.autoStartReason === 'match_ready' || appState.autoStartReason === 'full';
+
+  banner.classList.remove('hidden');
+  banner.classList.toggle('ready', isReady);
+
+  $('automatch-title').textContent = isReady
+    ? `🎉 ${state.players.length} Online Players Matched! Starting Automatically...`
+    : '🔍 Searching for Online Players...';
+  $('automatch-sub').textContent = isReady
+    ? 'Get ready! Shuffling the deck automatically when countdown hits 0.'
+    : 'Any online player clicking Play Online Now joins instantly (or Smart Bot joins if empty).';
+  $('automatch-timer-pill').textContent = `${secs}s`;
+
+  const startNowBtn = $('btn-automatch-now');
+  if (startNowBtn) {
+    startNowBtn.textContent = state.players.length >= 2 ? '▶ Start Now' : '🤖 Start w/ Bot';
+  }
+
+  if (isReady && secs <= 3 && secs >= 1 && appState.lastAutoStartWarnSec !== secs) {
+    appState.lastAutoStartWarnSec = secs;
+    soundFX.playCountdownTick(secs);
+  }
+}
+
+setInterval(() => {
+  updateTurnTimerDisplay();
+  updateAutoMatchBanner();
+}, 100);
+
+// Poll live online player/table counts while on Home or Browse modal
+setInterval(() => {
+  if (appState.browseOpen) {
+    loadPublicRooms($('input-room-search')?.value || '');
+  } else if (screens.home.classList.contains('active')) {
+    fetch('/api/public-rooms')
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.ok) updateHomeOnlinePill(d.onlinePlayers || 0, d.openPublicRooms || 0);
+      })
+      .catch(() => {});
+  }
+}, 5000);
 
 initEventListeners();
 detectInviteLink();
+loadPublicRooms('');

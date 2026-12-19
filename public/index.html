@@ -67,7 +67,11 @@
             <span class="mini-hero-card c-green">+2</span>
           </div>
           <h1 class="brand-title">UNO <span class="accent-gold">ONLINE</span></h1>
-          <p class="brand-subtitle">Play live with 2–8 friends via a single shareable link</p>
+          <p class="brand-subtitle">Auto-match with online players or play with 2–8 friends via link</p>
+          <div id="home-online-pill" class="online-status-pill">
+            <span class="online-pulse-dot"></span>
+            <span id="home-online-text">Online Matchmaking Ready</span>
+          </div>
         </div>
 
         <!-- Dynamic Invite Banner (shown when opening ?room=XXXXXX link) -->
@@ -89,9 +93,18 @@
 
         <!-- Standard Home Actions -->
         <div id="home-default-actions" class="action-stack">
-          <button id="btn-create-room" class="btn btn-primary btn-xl btn-glow" type="button">
-            ✨ Create Private Room &amp; Get Link
+          <button id="btn-quick-play" class="btn btn-quickplay btn-xl btn-glow" type="button">
+            ⚡ Play Online Now (Auto Match)
           </button>
+
+          <div class="home-secondary-row">
+            <button id="btn-browse-rooms" class="btn btn-secondary" type="button">
+              🔍 Search Rooms <span id="browse-open-badge" class="inline-count-badge hidden">0</span>
+            </button>
+            <button id="btn-create-room" class="btn btn-primary" type="button">
+              ✨ Create Room &amp; Link
+            </button>
+          </div>
 
           <div class="divider-row"><span>OR JOIN WITH CODE</span></div>
 
@@ -169,6 +182,21 @@
         </div>
       </header>
 
+      <!-- Live Auto-Matchmaking Search & Auto-Start Countdown Banner -->
+      <div id="lobby-automatch-banner" class="automatch-banner glass-panel hidden">
+        <div class="automatch-left">
+          <span id="automatch-radar" class="radar-dot"></span>
+          <div>
+            <div id="automatch-title" class="automatch-title">🔍 Searching for Online Players...</div>
+            <div id="automatch-sub" class="automatch-sub">Anyone online who clicks Play Online Now will join automatically!</div>
+          </div>
+        </div>
+        <div class="automatch-right">
+          <span id="automatch-timer-pill" class="automatch-timer-pill">--s</span>
+          <button id="btn-automatch-now" class="btn btn-primary btn-sm" type="button">▶ Start Now</button>
+        </div>
+      </div>
+
       <!-- Shareable Online Link Hero Card -->
       <div class="share-link-card glass-panel">
         <div class="share-left">
@@ -203,6 +231,22 @@
           </div>
 
           <div class="rules-list">
+            <label class="rule-toggle-row">
+              <div>
+                <div class="rule-title">🌐 Public Online Room</div>
+                <div class="rule-desc">Allow any online player to find this room in Search &amp; Auto-Match</div>
+              </div>
+              <input id="rule-public" type="checkbox" class="toggle-switch" />
+            </label>
+
+            <label class="rule-toggle-row">
+              <div>
+                <div class="rule-title">⚡ Auto-Start Match</div>
+                <div class="rule-desc">Automatically start when online players match up</div>
+              </div>
+              <input id="rule-automatch" type="checkbox" class="toggle-switch" />
+            </label>
+
             <label class="rule-toggle-row">
               <div>
                 <div class="rule-title">⚡ Stack +2 and +4 Cards</div>
@@ -536,6 +580,33 @@
           <div id="victory-standings-list" class="standings-list"></div>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Public Online Rooms Search & Live Browser Modal -->
+  <div id="modal-browse" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Search Online UNO Rooms">
+    <div class="browse-modal glass-panel">
+      <div class="modal-head-row">
+        <button id="btn-close-browse" type="button" class="btn btn-soft btn-xs">← Back</button>
+        <h3>🔍 Search Online Rooms</h3>
+        <button id="btn-refresh-browse" type="button" class="btn btn-soft btn-xs">🔄 Refresh</button>
+      </div>
+
+      <div class="browse-search-bar">
+        <input
+          id="input-room-search"
+          type="text"
+          class="text-input browse-search-input"
+          placeholder="Search by player name, room title, or code..."
+          autocomplete="off"
+        />
+        <button id="btn-browse-quickplay" type="button" class="btn btn-quickplay btn-sm">
+          ⚡ Auto Match
+        </button>
+      </div>
+
+      <div id="browse-stats-bar" class="browse-stats-bar">Checking live online tables...</div>
+      <div id="browse-rooms-list" class="browse-rooms-list"></div>
     </div>
   </div>
 

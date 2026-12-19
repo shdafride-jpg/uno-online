@@ -494,3 +494,60 @@ test('turn timeout triggers Auto-Play until human player resumes manual control'
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test('public room search, automatic quick_play matchmaking, and automatic match start', async () => {
+  const { server } = createUnoServer({
+    autoStartReadyMs: 180,
+    autoStartSoloBotMs: 5000,
+    dealGraceMs: 0,
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const baseHttp = `http://127.0.0.1:${port}`;
+  const baseWs = `ws://127.0.0.1:${port}`;
+  const sockets = [];
+
+  try {
+    // 1. Private room must NOT appear in /api/public-rooms search
+    const privWs = await connectClient(baseWs);
+    sockets.push(privWs);
+    privWs.sendJson({ type: 'create_room', name: 'SecretHost', isPublic: false, sessionId: 'priv_1' });
+    await privWs.waitFor((m) => m.type === 'joined');
+
+    const emptyPublic = await (await fetch(`${baseHttp}/api/public-rooms`)).json();
+    assert.equal(emptyPublic.rooms.length, 0);
+
+    // 2. Online Player A clicks Quick Play -> opens a public auto-match table & appears in search!
+    const pA = await connectClient(baseWs);
+    sockets.push(pA);
+    pA.sendJson({ type: 'quick_play', name: 'Rina', avatar: '🦊', sessionId: 'qp_a' });
+    const jA = await pA.waitFor((m) => m.type === 'joined');
+
+    const searchByName = await (await fetch(`${baseHttp}/api/public-rooms?q=Rina`)).json();
+    assert.equal(searchByName.rooms.length, 1);
+    assert.equal(searchByName.rooms[0].roomCode, jA.roomCode);
+    assert.equal(searchByName.rooms[0].isPublic, true);
+
+    // 3. Online Player B clicks Quick Play (no link!) -> automatically matches into Player A's room!
+    const pB = await connectClient(baseWs);
+    sockets.push(pB);
+    pB.sendJson({ type: 'quick_play', name: 'Tariq', avatar: '🚀', sessionId: 'qp_b' });
+    const jB = await pB.waitFor((m) => m.type === 'joined');
+    assert.equal(jB.roomCode, jA.roomCode, 'Two online quick_play players must match into the same room');
+
+    // 4. Match automatically starts after autoStartReadyMs without anyone clicking Start!
+    const autoStarted = await pA.waitFor(
+      (m) => m.type === 'state' && m.state.status === 'playing' && m.state.hand.length === 7,
+      3000
+    );
+    assert.equal(autoStarted.state.players.length, 2);
+    assert.equal(autoStarted.state.status, 'playing');
+  } finally {
+    for (const ws of sockets) {
+      try {
+        ws.close();
+      } catch {}
+    }
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

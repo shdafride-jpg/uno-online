@@ -45,8 +45,26 @@ export function createUnoServer(options = {}) {
 
       // Health endpoint for hosting providers & readiness checks
       if (pathname === '/api/health') {
+        const stats = roomManager.getOnlineStats();
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify({ ok: true, rooms: roomManager.rooms.size, lanIps: getLanIPv4Addresses() }));
+        res.end(
+          JSON.stringify({
+            ok: true,
+            rooms: roomManager.rooms.size,
+            onlinePlayers: stats.onlinePlayers,
+            openPublicRooms: stats.openPublicRooms,
+            lanIps: getLanIPv4Addresses(),
+          })
+        );
+        return;
+      }
+
+      // Live Public Online Rooms Search & Browser API
+      if (pathname === '/api/public-rooms') {
+        const query = urlObj.searchParams.get('q') || '';
+        const data = roomManager.listPublicRooms(query);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: true, ...data }));
         return;
       }
 
@@ -147,6 +165,35 @@ export function createUnoServer(options = {}) {
         return;
       }
 
+      if (msg.type === 'list_public_rooms') {
+        const data = roomManager.listPublicRooms(msg.query || '');
+        if (ws.readyState === 1) {
+          ws.send(JSON.stringify({ type: 'public_rooms', ...data }));
+        }
+        return;
+      }
+
+      if (msg.type === 'quick_play') {
+        if (boundRoomCode && boundPlayerId) {
+          roomManager.leaveRoom(boundRoomCode, boundPlayerId);
+        }
+        const res = roomManager.quickPlay({
+          name: msg.name,
+          avatar: msg.avatar,
+          sessionId: msg.sessionId,
+          preferredTag: msg.preferredTag,
+          maxPlayers: msg.maxPlayers,
+          ws,
+        });
+        if (!res.ok) {
+          sendError(res.error);
+          return;
+        }
+        boundRoomCode = res.room.code;
+        boundPlayerId = res.playerId;
+        return;
+      }
+
       if (msg.type === 'create_room') {
         if (boundRoomCode && boundPlayerId) {
           roomManager.leaveRoom(boundRoomCode, boundPlayerId);
@@ -156,6 +203,10 @@ export function createUnoServer(options = {}) {
           avatar: msg.avatar,
           sessionId: msg.sessionId,
           preferredTag: msg.preferredTag,
+          isPublic: Boolean(msg.isPublic),
+          autoMatch: Boolean(msg.autoMatch),
+          roomTitle: msg.roomTitle,
+          maxPlayers: msg.maxPlayers,
           ws,
         });
         if (!res.ok) {

@@ -70,6 +70,8 @@ function sanitizeAvatar(raw) {
 
 export const DEFAULT_TURN_TIMEOUT_MS = 10000;
 export const DEFAULT_DEAL_GRACE_MS = 3700;
+export const DEFAULT_AUTO_START_READY_MS = 6000;
+export const DEFAULT_AUTO_START_SOLO_BOT_MS = 18000;
 
 export class RoomManager {
   constructor(options = {}) {
@@ -77,6 +79,10 @@ export class RoomManager {
     this.turnTimeoutMs = Number(options.turnTimeoutMs) > 0 ? Number(options.turnTimeoutMs) : DEFAULT_TURN_TIMEOUT_MS;
     this.dealGraceMs = options.dealGraceMs !== undefined ? Number(options.dealGraceMs) : DEFAULT_DEAL_GRACE_MS;
     this.botTurnDelayMs = options.botTurnDelayMs !== undefined ? Number(options.botTurnDelayMs) : null;
+    this.autoStartReadyMs =
+      options.autoStartReadyMs !== undefined ? Number(options.autoStartReadyMs) : DEFAULT_AUTO_START_READY_MS;
+    this.autoStartSoloBotMs =
+      options.autoStartSoloBotMs !== undefined ? Number(options.autoStartSoloBotMs) : DEFAULT_AUTO_START_SOLO_BOT_MS;
     this.cleanupTimer = setInterval(() => this.cleanupStaleRooms(), 5 * 60 * 1000);
     if (this.cleanupTimer.unref) this.cleanupTimer.unref();
   }
@@ -87,6 +93,15 @@ export class RoomManager {
       this.clearRoomTimers(room);
     }
     this.rooms.clear();
+  }
+
+  clearAutoStartTimer(room) {
+    if (room.autoStartTimer) {
+      clearTimeout(room.autoStartTimer);
+      room.autoStartTimer = null;
+    }
+    room.autoStartDeadlineAt = null;
+    room.autoStartReason = null;
   }
 
   clearRoomTimers(room) {
@@ -102,6 +117,7 @@ export class RoomManager {
       clearTimeout(room.turnTimer);
       room.turnTimer = null;
     }
+    this.clearAutoStartTimer(room);
     room.turnDeadlineAt = null;
     room.turnGraceUntil = null;
   }
@@ -125,21 +141,138 @@ export class RoomManager {
   getRoomSummary(code) {
     const room = this.getRoom(code);
     if (!room) return null;
+    const host = room.state.players.find((p) => p.id === room.hostId);
     return {
       roomCode: room.code,
+      roomTitle: room.roomTitle,
+      isPublic: room.isPublic,
+      autoMatch: room.autoMatch,
       status: room.state.status,
       playerCount: room.state.players.length,
-      maxPlayers: MAX_PLAYERS,
-      hostName: room.state.players.find((p) => p.id === room.hostId)?.name || 'Host',
+      humanCount: room.state.players.filter((p) => !p.isBot && p.connected).length,
+      maxPlayers: room.maxPlayers,
+      hostName: host?.name || 'Host',
+      hostAvatar: host?.avatar || '😎',
+      settings: room.state.settings,
+      autoStartRemainingMs: room.autoStartDeadlineAt
+        ? Math.max(0, room.autoStartDeadlineAt - Date.now())
+        : null,
+      autoStartReason: room.autoStartReason,
     };
   }
 
-  createRoom({ name, avatar, sessionId, preferredTag, ws }) {
+  getOnlineStats() {
+    let onlinePlayers = 0;
+    let openPublicRooms = 0;
+    for (const room of this.rooms.values()) {
+      const connectedHumans = room.state.players.filter((p) => !p.isBot && p.connected).length;
+      onlinePlayers += connectedHumans;
+      if (room.isPublic && room.state.status === 'lobby' && room.state.players.length < room.maxPlayers && connectedHumans > 0) {
+        openPublicRooms += 1;
+      }
+    }
+    return { onlinePlayers, openPublicRooms, totalRooms: this.rooms.size };
+  }
+
+  listPublicRooms(query = '') {
+    const q = typeof query === 'string' ? query.trim().toLowerCase() : '';
+    const list = [];
+    for (const room of this.rooms.values()) {
+      if (!room.isPublic) continue;
+      const connectedHumans = room.state.players.filter((p) => !p.isBot && p.connected).length;
+      if (connectedHumans === 0) continue;
+
+      const summary = this.getRoomSummary(room.code);
+      if (!summary) continue;
+
+      if (q) {
+        const hay = `${summary.roomCode} ${summary.roomTitle} ${summary.hostName}`.toLowerCase();
+        if (!hay.includes(q)) continue;
+      }
+      list.push(summary);
+    }
+
+    // Open joinable lobbies first (sorted by most players waiting), then active games
+    list.sort((a, b) => {
+      const aOpen = a.status === 'lobby' && a.playerCount < a.maxPlayers ? 1 : 0;
+      const bOpen = b.status === 'lobby' && b.playerCount < b.maxPlayers ? 1 : 0;
+      if (aOpen !== bOpen) return bOpen - aOpen;
+      return b.playerCount - a.playerCount;
+    });
+
+    const stats = this.getOnlineStats();
+    return { ...stats, rooms: list };
+  }
+
+  quickPlay({ name, avatar, sessionId, preferredTag, maxPlayers = 4, ws }) {
+    const desiredMax = Math.max(2, Math.min(MAX_PLAYERS, Number(maxPlayers) || 4));
+
+    // Find best open public lobby with real players waiting (highest player count first so games fill fast!)
+    const candidates = [];
+    for (const room of this.rooms.values()) {
+      if (!room.isPublic) continue;
+      if (room.state.status !== 'lobby') continue;
+      if (room.state.players.length >= room.maxPlayers) continue;
+      const connectedHumans = room.state.players.filter((p) => !p.isBot && p.connected).length;
+      if (connectedHumans === 0) continue;
+      candidates.push(room);
+    }
+
+    candidates.sort((a, b) => {
+      // Prefer auto-match tables & fuller tables
+      if (a.autoMatch !== b.autoMatch) return a.autoMatch ? -1 : 1;
+      return b.state.players.length - a.state.players.length;
+    });
+
+    if (candidates.length > 0) {
+      const target = candidates[0];
+      return this.joinRoom({
+        roomCode: target.code,
+        name,
+        avatar,
+        sessionId,
+        preferredTag,
+        ws,
+      });
+    }
+
+    // No open public room available -> create a fresh Public Auto-Match table!
+    return this.createRoom({
+      name,
+      avatar,
+      sessionId,
+      preferredTag,
+      isPublic: true,
+      autoMatch: true,
+      maxPlayers: desiredMax,
+      roomTitle: 'Online Quick Match',
+      ws,
+    });
+  }
+
+  createRoom({
+    name,
+    avatar,
+    sessionId,
+    preferredTag,
+    isPublic = false,
+    autoMatch = false,
+    roomTitle = '',
+    maxPlayers = MAX_PLAYERS,
+    ws,
+  }) {
     const code = generateRoomCode(this.rooms);
     const playerId = generatePlayerId();
     const playerTag = sanitizeTag(preferredTag);
     const safeName = sanitizeName(name, `Player ${playerTag}`);
     const safeAvatar = sanitizeAvatar(avatar);
+    const safeMax = Math.max(2, Math.min(MAX_PLAYERS, Number(maxPlayers) || MAX_PLAYERS));
+    const safeTitle =
+      typeof roomTitle === 'string' && roomTitle.trim().length > 0
+        ? roomTitle.trim().slice(0, 28)
+        : isPublic
+        ? `${safeName}'s Online Table`
+        : `${safeName}'s Room`;
 
     const state = createInitialGameState();
     const player = {
@@ -160,6 +293,10 @@ export class RoomManager {
     const room = {
       code,
       hostId: playerId,
+      isPublic: Boolean(isPublic),
+      autoMatch: Boolean(autoMatch),
+      roomTitle: safeTitle,
+      maxPlayers: safeMax,
       state,
       sockets: new Map([[playerId, ws]]),
       voicePeers: new Map(), // playerId -> { muted: boolean }
@@ -169,6 +306,9 @@ export class RoomManager {
       turnTimer: null,
       turnDeadlineAt: null,
       turnGraceUntil: null,
+      autoStartTimer: null,
+      autoStartDeadlineAt: null,
+      autoStartReason: null,
       lastActivity: Date.now(),
     };
 
@@ -181,6 +321,10 @@ export class RoomManager {
       sessionId: player.sessionId,
       chat: room.chat,
     });
+    if (room.autoMatch) {
+      this.pushSystemChat(room, '🔍 Searching for online players — match will start automatically!');
+    }
+    this.evaluateAutoStart(room);
     this.broadcastState(room);
     return { ok: true, room, playerId };
   }
@@ -227,8 +371,8 @@ export class RoomManager {
     if (room.state.status !== 'lobby') {
       return { ok: false, error: 'This game has already started. Wait for the next round!' };
     }
-    if (room.state.players.length >= MAX_PLAYERS) {
-      return { ok: false, error: `Room is full (maximum ${MAX_PLAYERS} players).` };
+    if (room.state.players.length >= room.maxPlayers) {
+      return { ok: false, error: `Room is full (maximum ${room.maxPlayers} players).` };
     }
 
     // Every new device/session gets a brand-new unique playerId & tag
@@ -267,6 +411,7 @@ export class RoomManager {
     });
 
     this.pushSystemChat(room, `${player.avatar} ${player.name} joined the table (#${player.tag})`);
+    this.evaluateAutoStart(room);
     this.broadcastState(room);
     return { ok: true, room, playerId };
   }
@@ -329,6 +474,7 @@ export class RoomManager {
       }
     } else {
       this.pushSystemChat(room, `${removed.name} left the lobby.`);
+      this.evaluateAutoStart(room);
     }
 
     this.broadcastState(room);
@@ -366,10 +512,18 @@ export class RoomManager {
   addBot(room, playerId) {
     if (room.hostId !== playerId) return { ok: false, error: 'Only the host can add bots.' };
     if (room.state.status !== 'lobby') return { ok: false, error: 'Cannot add bots mid-game.' };
-    if (room.state.players.length >= MAX_PLAYERS) {
-      return { ok: false, error: `Maximum ${MAX_PLAYERS} players per room.` };
+    if (room.state.players.length >= room.maxPlayers) {
+      return { ok: false, error: `Maximum ${room.maxPlayers} players per room.` };
     }
 
+    this.pushBotPlayer(room);
+    room.lastActivity = Date.now();
+    this.evaluateAutoStart(room);
+    this.broadcastState(room);
+    return { ok: true };
+  }
+
+  pushBotPlayer(room) {
     const usedNames = new Set(room.state.players.map((p) => p.name));
     let botIndex = 0;
     while (botIndex < BOT_NAMES.length && usedNames.has(BOT_NAMES[botIndex])) {
@@ -386,12 +540,92 @@ export class RoomManager {
       name,
       avatar,
       isBot: true,
+      autoPlay: false,
       connected: true,
       hand: [],
       calledUno: false,
       totalScore: 0,
     });
+  }
+
+  updateRoomMeta(room, playerId, { isPublic, autoMatch, roomTitle }) {
+    if (room.hostId !== playerId) return { ok: false, error: 'Only the host can change room visibility.' };
+    if (room.state.status !== 'lobby') return { ok: false, error: 'Can only change room visibility in lobby.' };
+    if (isPublic !== undefined) room.isPublic = Boolean(isPublic);
+    if (autoMatch !== undefined) room.autoMatch = Boolean(autoMatch);
+    if (typeof roomTitle === 'string' && roomTitle.trim().length > 0) {
+      room.roomTitle = roomTitle.trim().slice(0, 28);
+    }
     room.lastActivity = Date.now();
+    this.evaluateAutoStart(room);
+    this.broadcastState(room);
+    return { ok: true };
+  }
+
+  evaluateAutoStart(room) {
+    this.clearAutoStartTimer(room);
+    if (room.state.status !== 'lobby' || !room.autoMatch) return;
+
+    const count = room.state.players.length;
+    if (count === 0) return;
+
+    if (count >= room.maxPlayers) {
+      // Table full -> quick 2s countdown then auto-start!
+      const delay = Math.min(2000, this.autoStartReadyMs);
+      room.autoStartReason = 'full';
+      room.autoStartDeadlineAt = Date.now() + delay;
+      room.autoStartTimer = setTimeout(() => this.triggerAutoStart(room), delay);
+    } else if (count >= 2) {
+      // 2+ online players matched -> brief countdown so extra friends can hop in, then auto-start!
+      room.autoStartReason = 'match_ready';
+      room.autoStartDeadlineAt = Date.now() + this.autoStartReadyMs;
+      room.autoStartTimer = setTimeout(() => this.triggerAutoStart(room), this.autoStartReadyMs);
+    } else if (this.autoStartSoloBotMs > 0) {
+      // Searching solo -> wait for a real human online player; if none joins in time, auto-fill 1 Smart Bot & start!
+      room.autoStartReason = 'searching';
+      room.autoStartDeadlineAt = Date.now() + this.autoStartSoloBotMs;
+      room.autoStartTimer = setTimeout(() => this.triggerAutoStart(room), this.autoStartSoloBotMs);
+    }
+  }
+
+  triggerAutoStart(room) {
+    if (!this.rooms.has(room.code) || room.state.status !== 'lobby') return;
+    if (room.state.players.length < 2) {
+      this.pushBotPlayer(room);
+      this.pushSystemChat(room, '🤖 No other player joined yet — added a Smart Bot so your match starts right away!');
+    }
+    this.startGameInternal(room);
+  }
+
+  startNowWithBot(room, playerId) {
+    if (room.state.status !== 'lobby') return { ok: false, error: 'Game already started.' };
+    if (room.hostId !== playerId && !room.autoMatch) {
+      return { ok: false, error: 'Only the host can start the game.' };
+    }
+    if (room.state.players.length < 2) {
+      this.pushBotPlayer(room);
+    }
+    return this.startGameInternal(room);
+  }
+
+  startGameInternal(room) {
+    if (room.state.status === 'playing') return { ok: false, error: 'Game is already in progress.' };
+    if (room.state.players.length < 2) {
+      return { ok: false, error: 'Need at least 2 players (invite a friend or add a bot!).' };
+    }
+
+    this.clearRoomTimers(room);
+    const res = startRound(room.state);
+    if (!res.ok) return res;
+
+    // Reset AFK auto-play flags at the start of a fresh round
+    for (const p of room.state.players) {
+      p.autoPlay = false;
+    }
+
+    room.lastActivity = Date.now();
+    // Schedule turn timer / bot move AFTER the realistic riffle-bridge-cut-deal animation
+    this.scheduleBotActions(room, this.dealGraceMs);
     this.broadcastState(room);
     return { ok: true };
   }
@@ -418,25 +652,7 @@ export class RoomManager {
 
   startGame(room, playerId) {
     if (room.hostId !== playerId) return { ok: false, error: 'Only the host can start the game.' };
-    if (room.state.status === 'playing') return { ok: false, error: 'Game is already in progress.' };
-    if (room.state.players.length < 2) {
-      return { ok: false, error: 'Need at least 2 players (invite a friend or add a bot!).' };
-    }
-
-    this.clearRoomTimers(room);
-    const res = startRound(room.state);
-    if (!res.ok) return res;
-
-    // Reset AFK auto-play flags at the start of a fresh round
-    for (const p of room.state.players) {
-      p.autoPlay = false;
-    }
-
-    room.lastActivity = Date.now();
-    // Schedule turn timer / bot move AFTER the realistic riffle-bridge-cut-deal animation
-    this.scheduleBotActions(room, this.dealGraceMs);
-    this.broadcastState(room);
-    return { ok: true };
+    return this.startGameInternal(room);
   }
 
   returnToLobby(room, playerId) {
@@ -456,6 +672,7 @@ export class RoomManager {
       p.calledUno = false;
       p.autoPlay = false;
     }
+    this.evaluateAutoStart(room);
     this.broadcastState(room);
     return { ok: true };
   }
@@ -469,6 +686,10 @@ export class RoomManager {
         return this.updateProfile(room, playerId, msg);
       case 'update_settings':
         return this.updateSettings(room, playerId, msg.settings || {});
+      case 'update_room_meta':
+        return this.updateRoomMeta(room, playerId, msg);
+      case 'start_now_with_bot':
+        return this.startNowWithBot(room, playerId);
       case 'add_bot':
         return this.addBot(room, playerId);
       case 'remove_player':
@@ -838,6 +1059,14 @@ export class RoomManager {
         room.hostId,
         room.code
       );
+      serialized.isPublic = Boolean(room.isPublic);
+      serialized.autoMatch = Boolean(room.autoMatch);
+      serialized.roomTitle = room.roomTitle;
+      serialized.maxPlayers = room.maxPlayers;
+      serialized.autoStartRemainingMs = room.autoStartDeadlineAt
+        ? Math.max(0, room.autoStartDeadlineAt - now)
+        : null;
+      serialized.autoStartReason = room.autoStartReason || null;
       serialized.turnDurationMs = this.turnTimeoutMs;
       serialized.turnGraceMs = turnGraceMs;
       serialized.turnRemainingMs = turnRemainingMs;

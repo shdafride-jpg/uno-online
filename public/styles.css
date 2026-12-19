@@ -4043,3 +4043,229 @@ body.mobile-auto-landscape .btn-uno-shout {
   height: 58px !important;
   font-size: 0.9rem !important;
 }
+
+/* =========================================================================
+   PUBLIC ONLINE MATCHMAKING, AUTO-START RADAR & ROOM SEARCH BROWSER
+   ========================================================================= */
+.online-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 8px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(34, 197, 94, 0.14);
+  border: 1px solid rgba(52, 232, 119, 0.4);
+  color: #9cf8be;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.online-pulse-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #34e877;
+  box-shadow: 0 0 10px #34e877;
+  animation: pulseDot 1.4s infinite;
+}
+
+.btn-quickplay {
+  background: linear-gradient(135deg, #24c95e, #128a3e 60%, #0d6930);
+  box-shadow: 0 8px 24px rgba(34, 197, 94, 0.38);
+  color: #fff;
+}
+
+.btn-quickplay:hover:not(:disabled) {
+  box-shadow: 0 12px 30px rgba(42, 224, 108, 0.52);
+}
+
+.home-secondary-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.inline-count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #ffd426;
+  color: #151202;
+  font-size: 0.72rem;
+  font-weight: 900;
+}
+
+/* Live Auto-Matchmaking Banner in Lobby */
+.automatch-banner {
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  border-color: rgba(52, 232, 119, 0.55);
+  background: linear-gradient(135deg, rgba(14, 52, 34, 0.9), rgba(10, 32, 42, 0.9));
+}
+
+.automatch-banner.ready {
+  border-color: #ffd426;
+  box-shadow: 0 0 24px rgba(255, 212, 38, 0.25);
+}
+
+.automatch-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.radar-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #34e877;
+  box-shadow: 0 0 0 0 rgba(52, 232, 119, 0.7);
+  animation: radarPing 1.4s infinite;
+  flex-shrink: 0;
+}
+
+@keyframes radarPing {
+  0% { box-shadow: 0 0 0 0 rgba(52, 232, 119, 0.7); }
+  70% { box-shadow: 0 0 0 12px rgba(52, 232, 119, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(52, 232, 119, 0); }
+}
+
+.automatch-title {
+  font-family: 'Fredoka', sans-serif;
+  font-size: 1.04rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+.automatch-sub {
+  font-size: 0.8rem;
+  color: #bfe4d8;
+}
+
+.automatch-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.automatch-timer-pill {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1.08rem;
+  font-weight: 900;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.4);
+  border: 1.5px solid #ffd426;
+  color: #ffd426;
+  min-width: 52px;
+  text-align: center;
+}
+
+/* Online Rooms Search Modal */
+.browse-modal {
+  width: min(94%, 660px);
+  max-height: 88%;
+  display: flex;
+  flex-direction: column;
+  padding: 18px 20px;
+  background: rgba(10, 24, 23, 0.97);
+  border-color: rgba(255, 255, 255, 0.18);
+  animation: popModal 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.browse-search-bar {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.browse-search-input {
+  padding: 9px 13px;
+  font-size: 0.92rem;
+}
+
+.browse-stats-bar {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #9ed9c8;
+  margin: 8px 0;
+}
+
+.browse-rooms-list {
+  flex: 1;
+  min-height: 150px;
+  max-height: 54vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.browse-room-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 13px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.browse-room-item:hover {
+  border-color: rgba(255, 212, 38, 0.45);
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.browse-room-main {
+  min-width: 0;
+  text-align: left;
+}
+
+.browse-room-title {
+  font-weight: 800;
+  font-size: 0.95rem;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.browse-room-meta {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  margin-top: 3px;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.browse-empty-box {
+  padding: 26px 14px;
+  text-align: center;
+  color: var(--text-muted);
+  background: rgba(0, 0, 0, 0.22);
+  border-radius: 14px;
+  border: 1px dashed rgba(255, 255, 255, 0.14);
+}
+
+body.mobile-auto-landscape .browse-modal {
+  padding: 12px 14px;
+  max-height: 92%;
+}
+
+@media (max-height: 540px) {
+  .browse-modal {
+    padding: 12px 14px;
+    max-height: 92%;
+  }
+}
